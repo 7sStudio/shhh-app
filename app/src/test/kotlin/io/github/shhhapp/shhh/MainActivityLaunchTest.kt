@@ -7,6 +7,7 @@ import android.media.AudioManager
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -70,19 +71,23 @@ class MainActivityLaunchTest {
 
     @Test
     fun `the launched activity hosts a live toggle`() {
+        val quietOnText = context.getString(R.string.status_quiet_on)
         composeTestRule
             .onNodeWithContentDescription(context.getString(R.string.tile_content_description))
             .performClick()
+        // Toggle runs on Dispatchers.Default and then posts refreshState() back
+        // to the main thread — wait until the updated Compose state renders.
         composeTestRule.waitUntil(timeoutMillis = 5_000) {
-            audioManager.getStreamVolume(AudioManager.STREAM_RING) == 0 &&
-                audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) == 0
+            composeTestRule
+                .onAllNodesWithText(quietOnText)
+                .fetchSemanticsNodes()
+                .isNotEmpty()
         }
-        composeTestRule.waitForIdle()
 
         assertEquals(0, audioManager.getStreamVolume(AudioManager.STREAM_RING))
         assertEquals(0, audioManager.getStreamVolume(AudioManager.STREAM_MUSIC))
         composeTestRule
-            .onNodeWithText(context.getString(R.string.status_quiet_on))
+            .onNodeWithText(quietOnText)
             .assertIsDisplayed()
     }
 }
