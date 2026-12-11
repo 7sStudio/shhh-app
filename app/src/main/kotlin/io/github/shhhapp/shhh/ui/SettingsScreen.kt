@@ -3,15 +3,17 @@ package io.github.shhhapp.shhh.ui
 import android.app.StatusBarManager
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
 import android.text.format.DateFormat
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,29 +24,43 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
+import androidx.compose.material3.Button
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon as M3Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,8 +71,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -67,6 +87,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import io.github.shhhapp.shhh.BuildConfig
 import io.github.shhhapp.shhh.R
+import io.github.shhhapp.shhh.ToggleActivity
 import io.github.shhhapp.shhh.core.ShhhSettings
 import io.github.shhhapp.shhh.tile.ShhhTileService
 import io.github.shhhapp.shhh.update.CheckResult
@@ -77,9 +98,11 @@ import io.github.shhhapp.shhh.widget.ShhhWidgetReceiver
 import java.time.format.TextStyle
 import java.time.temporal.WeekFields
 import java.util.Locale
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SettingsScreen(
     settings: ShhhSettings,
@@ -99,8 +122,7 @@ fun SettingsScreen(
     var showExactAlarmDialog by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     // Observable locale read: recomposes when the user changes language.
-    val chipLocale: Locale =
-        androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val chipLocale: Locale = LocalConfiguration.current.locales[0]
 
     var restoreMode by remember { mutableStateOf(settings.restoreMode) }
     var fixedPercent by remember { mutableIntStateOf(settings.fixedRestorePercent) }
@@ -143,9 +165,13 @@ fun SettingsScreen(
         }
     }
 
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         topBar = {
-            TopAppBar(
+            MediumFlexibleTopAppBar(
                 title = {
                     Text(
                         text = stringResource(R.string.settings_title),
@@ -153,13 +179,25 @@ fun SettingsScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    FilledTonalIconButton(
+                        onClick = onBack,
+                        modifier = Modifier.padding(start = 8.dp),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        )
+                    ) {
                         M3Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.settings_back)
                         )
                     }
-                }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+                ),
+                scrollBehavior = scrollBehavior
             )
         }
     ) { innerPadding ->
@@ -168,17 +206,29 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 16.dp)
         ) {
             // ---- Hush behavior ----
             SectionHeader(stringResource(R.string.settings_behavior_header))
-            SettingsGroup {
-                Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
-                    RowTitle(
-                        stringResource(R.string.settings_restore_title),
-                        stringResource(R.string.settings_restore_hint)
-                    )
-                    Spacer(Modifier.height(12.dp))
+            Surface(
+                shape = ListItemDefaults.segmentedShapes(index = 0, count = 1).shape,
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        LeadingIconBadge(drawableRes = R.drawable.ic_tune)
+                        Column(Modifier.weight(1f)) {
+                            RowTitle(
+                                stringResource(R.string.settings_restore_title),
+                                stringResource(R.string.settings_restore_hint)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
                     ExpressiveToggleGroup(
                         options = listOf(
                             ToggleOption(
@@ -205,18 +255,25 @@ fun SettingsScreen(
                     )
                     AnimatedVisibility(
                         visible = restoreMode == ShhhSettings.RestoreMode.FIXED,
-                        enter = RevealEnter,
-                        exit = RevealExit
+                        enter = expressiveExpandEnter(),
+                        exit = expressiveShrinkExit()
                     ) {
-                        Slider(
+                        val sliderState = rememberSliderState(
                             value = fixedPercent.toFloat(),
-                            onValueChange = { fixedPercent = it.toInt() },
+                            steps = 8,
+                            trackRange = 10f..100f
+                        )
+                        sliderState.value = fixedPercent.toFloat()
+                        Slider(
+                            state = sliderState,
+                            onValueChange = {
+                                sliderState.value = it
+                                fixedPercent = it.toInt()
+                            },
                             onValueChangeFinished = {
                                 settings.fixedRestorePercent = fixedPercent
                                 onSettingChanged()
                             },
-                            valueRange = 10f..100f,
-                            steps = 8,
                             modifier = Modifier.padding(top = 8.dp)
                         )
                     }
@@ -225,16 +282,20 @@ fun SettingsScreen(
 
             // ---- Quiet hours ----
             SectionHeader(stringResource(R.string.quiet_hours_title))
-            SettingsGroup {
-                SwitchRow(
+            SegmentedGroup {
+                val quietCount = if (quietEnabled) 2 else 1
+                SegmentedSwitchRow(
+                    index = 0,
+                    count = quietCount,
                     title = stringResource(R.string.quiet_hours_title),
                     hint = stringResource(R.string.quiet_hours_hint),
+                    leadingIcon = { LeadingIconBadge(drawableRes = R.drawable.ic_bedtime) },
                     checked = quietEnabled,
                     modifier = Modifier.testTag("toggle_quiet")
                 ) { checked ->
                     if (checked && !canScheduleExact) {
                         showExactAlarmDialog = true
-                        return@SwitchRow
+                        return@SegmentedSwitchRow
                     }
                     quietEnabled = checked
                     settings.quietHoursEnabled = checked
@@ -243,84 +304,90 @@ fun SettingsScreen(
                 }
                 AnimatedVisibility(
                     visible = quietEnabled,
-                    enter = RevealEnter,
-                    exit = RevealExit
+                    enter = expressiveExpandEnter(),
+                    exit = expressiveShrinkExit()
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        GroupDivider()
-                        QuietHoursDial(
-                            startMinutes = quietStart,
-                            endMinutes = quietEnd,
-                            onChange = { start, end ->
-                                quietStart = start
-                                quietEnd = end
-                            },
-                            onChangeFinished = {
-                                settings.quietStartMinutes = quietStart
-                                settings.quietEndMinutes = quietEnd
-                                onQuietHoursChanged()
-                            },
-                            onStartClick = { showStartPicker = true },
-                            onEndClick = { showEndPicker = true },
-                            modifier = Modifier.padding(vertical = 16.dp).testTag("quiet_dial")
-                        )
-                        val orderedDays = remember(chipLocale) {
-                            val first = WeekFields.of(chipLocale).firstDayOfWeek
-                            List(7) { offset -> first.plus(offset.toLong()) }
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly
-                        ) {
-                            orderedDays.forEach { day ->
-                                val selected = day in quietDays
-                                val fullName = day.getDisplayName(TextStyle.FULL, chipLocale)
-                                val shortLabel = day.getDisplayName(TextStyle.NARROW, chipLocale)
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (selected) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.surface
-                                            }
-                                        )
-                                        .then(
-                                            if (selected) Modifier else Modifier.border(
-                                                width = 1.dp,
-                                                color = MaterialTheme.colorScheme.outlineVariant,
-                                                shape = CircleShape
+                    Surface(
+                        shape = ListItemDefaults.segmentedShapes(index = 1, count = 2).shape,
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            QuietHoursDial(
+                                startMinutes = quietStart,
+                                endMinutes = quietEnd,
+                                onChange = { start, end ->
+                                    quietStart = start
+                                    quietEnd = end
+                                },
+                                onChangeFinished = {
+                                    settings.quietStartMinutes = quietStart
+                                    settings.quietEndMinutes = quietEnd
+                                    onQuietHoursChanged()
+                                },
+                                onStartClick = { showStartPicker = true },
+                                onEndClick = { showEndPicker = true },
+                                modifier = Modifier.padding(vertical = 16.dp).testTag("quiet_dial")
+                            )
+                            val orderedDays = remember(chipLocale) {
+                                val first = WeekFields.of(chipLocale).firstDayOfWeek
+                                List(7) { offset -> first.plus(offset.toLong()) }
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 14.dp),
+                                horizontalArrangement = Arrangement.SpaceEvenly
+                            ) {
+                                orderedDays.forEach { day ->
+                                    val selected = day in quietDays
+                                    val fullName = day.getDisplayName(TextStyle.FULL, chipLocale)
+                                    val shortLabel = day.getDisplayName(TextStyle.NARROW, chipLocale)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (selected) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                                }
                                             )
-                                        )
-                                        .semantics { contentDescription = fullName }
-                                        .toggleable(
-                                            value = selected,
-                                            role = Role.Checkbox
-                                        ) {
-                                            quietDays = if (selected) {
-                                                quietDays - day
+                                            .then(
+                                                if (selected) Modifier else Modifier.border(
+                                                    width = 1.dp,
+                                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                                    shape = CircleShape
+                                                )
+                                            )
+                                            .semantics { contentDescription = fullName }
+                                            .toggleable(
+                                                value = selected,
+                                                role = Role.Checkbox
+                                            ) {
+                                                quietDays = if (selected) {
+                                                    quietDays - day
+                                                } else {
+                                                    quietDays + day
+                                                }
+                                                settings.quietDays = quietDays
+                                                onQuietHoursChanged()
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = shortLabel,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = if (selected) {
+                                                MaterialTheme.colorScheme.onPrimary
                                             } else {
-                                                quietDays + day
-                                            }
-                                            settings.quietDays = quietDays
-                                            onQuietHoursChanged()
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = shortLabel,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = if (selected) {
-                                            MaterialTheme.colorScheme.onPrimary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        maxLines = 1
-                                    )
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -330,10 +397,13 @@ fun SettingsScreen(
 
             // ---- Notifications ----
             SectionHeader(stringResource(R.string.settings_notifications_header))
-            SettingsGroup {
-                SwitchRow(
+            SegmentedGroup {
+                SegmentedSwitchRow(
+                    index = 0,
+                    count = 1,
                     title = stringResource(R.string.settings_countdown_title),
                     hint = stringResource(R.string.settings_countdown_hint),
+                    leadingIcon = { LeadingIconBadge(imageVector = Icons.Filled.Notifications) },
                     checked = liveCountdown
                 ) { checked ->
                     liveCountdown = checked
@@ -345,10 +415,13 @@ fun SettingsScreen(
 
             // ---- Headphones ----
             SectionHeader(stringResource(R.string.settings_headphones_header))
-            SettingsGroup {
-                SwitchRow(
+            SegmentedGroup {
+                SegmentedSwitchRow(
+                    index = 0,
+                    count = 1,
                     title = stringResource(R.string.settings_headphones_title),
                     hint = stringResource(R.string.settings_headphones_hint),
+                    leadingIcon = { LeadingIconBadge(drawableRes = R.drawable.ic_headphones) },
                     checked = headphones
                 ) { checked ->
                     headphones = checked
@@ -360,34 +433,46 @@ fun SettingsScreen(
 
             // ---- Quick access ----
             SectionHeader(stringResource(R.string.settings_quick_access_header))
-            SettingsGroup {
-                ClickRow(
+            SegmentedGroup {
+                SegmentedClickRow(
+                    index = 0,
+                    count = 4,
                     title = stringResource(R.string.setup_add_tile),
-                    hint = stringResource(R.string.tile_content_description)
+                    hint = stringResource(R.string.tile_content_description),
+                    leadingIcon = { LeadingIconBadge(drawableRes = R.drawable.ic_tile) }
                 ) { requestAddTile(context) }
-                GroupDivider()
-                ClickRow(
+                SegmentedClickRow(
+                    index = 1,
+                    count = 4,
                     title = stringResource(R.string.setup_add_widget),
-                    hint = stringResource(R.string.widget_description)
+                    hint = stringResource(R.string.widget_description),
+                    leadingIcon = { LeadingIconBadge(drawableRes = R.drawable.ic_widgets) }
                 ) { requestPinWidget(context, ShhhWidgetReceiver::class.java) }
-                GroupDivider()
-                ClickRow(
+                SegmentedClickRow(
+                    index = 2,
+                    count = 4,
                     title = stringResource(R.string.widget_transparent_label),
-                    hint = stringResource(R.string.widget_description)
+                    hint = stringResource(R.string.widget_description),
+                    leadingIcon = { LeadingIconBadge(drawableRes = R.drawable.ic_widgets) }
                 ) { requestPinWidget(context, ShhhTransparentWidgetReceiver::class.java) }
-                GroupDivider()
-                ClickRow(
+                SegmentedClickRow(
+                    index = 3,
+                    count = 4,
                     title = stringResource(R.string.settings_automation_title),
-                    hint = stringResource(R.string.settings_automation_hint)
+                    hint = stringResource(R.string.settings_automation_hint),
+                    leadingIcon = { LeadingIconBadge(drawableRes = R.drawable.ic_bolt) }
                 ) { showAutomationSheet = true }
             }
 
             // ---- Updates ----
             SectionHeader(stringResource(R.string.settings_updates_header))
-            SettingsGroup {
-                SwitchRow(
+            SegmentedGroup {
+                SegmentedSwitchRow(
+                    index = 0,
+                    count = 2,
                     title = stringResource(R.string.settings_auto_update_title),
                     hint = stringResource(R.string.settings_auto_update_hint),
+                    leadingIcon = { LeadingIconBadge(drawableRes = R.drawable.ic_system_update) },
                     checked = autoUpdate,
                     modifier = Modifier.testTag("toggle_auto_update")
                 ) { checked ->
@@ -395,8 +480,9 @@ fun SettingsScreen(
                     settings.autoUpdateCheckEnabled = checked
                     onSettingChanged()
                 }
-                GroupDivider()
-                ClickRow(
+                SegmentedClickRow(
+                    index = 1,
+                    count = 2,
                     title = stringResource(R.string.settings_check_update_title),
                     hint = when (checkState) {
                         UpdateCheckState.IDLE ->
@@ -411,31 +497,43 @@ fun SettingsScreen(
                             R.string.settings_check_update_available,
                             availableRelease?.versionName.orEmpty()
                         )
+                    },
+                    leadingIcon = { LeadingIconBadge(imageVector = Icons.Filled.Refresh) },
+                    trailingContent = if (checkState == UpdateCheckState.CHECKING) {
+                        { ContainedLoadingIndicator(modifier = Modifier.size(32.dp)) }
+                    } else {
+                        null
                     }
                 ) { checkForUpdates() }
             }
 
             // ---- About ----
             SectionHeader(stringResource(R.string.settings_about_header))
-            SettingsGroup {
-                ClickRow(
+            SegmentedGroup {
+                SegmentedInfoRow(
+                    index = 0,
+                    count = 4,
                     title = stringResource(R.string.app_name),
                     hint = stringResource(R.string.settings_version, BuildConfig.VERSION_NAME),
-                    onClick = null
+                    leadingIcon = { LeadingIconBadge(imageVector = Icons.Filled.Info) }
                 )
-                GroupDivider()
-                ClickRow(
+                SegmentedClickRow(
+                    index = 1,
+                    count = 4,
                     title = stringResource(R.string.settings_source_title),
-                    hint = stringResource(R.string.settings_source_hint)
+                    hint = stringResource(R.string.settings_source_hint),
+                    leadingIcon = { LeadingIconBadge(drawableRes = R.drawable.ic_code) }
                 ) {
                     runCatching {
                         context.startActivity(Intent(Intent.ACTION_VIEW, SOURCE_URL.toUri()))
                     }
                 }
-                GroupDivider()
-                ClickRow(
+                SegmentedClickRow(
+                    index = 2,
+                    count = 4,
                     title = stringResource(R.string.settings_troubleshooting_title),
-                    hint = stringResource(R.string.settings_troubleshooting_hint)
+                    hint = stringResource(R.string.settings_troubleshooting_hint),
+                    leadingIcon = { LeadingIconBadge(imageVector = Icons.Filled.Build) }
                 ) {
                     runCatching {
                         context.startActivity(
@@ -443,13 +541,15 @@ fun SettingsScreen(
                         )
                     }
                 }
-                GroupDivider()
                 val contactSubject = stringResource(
                     R.string.contact_email_subject, BuildConfig.VERSION_NAME
                 )
-                ClickRow(
+                SegmentedClickRow(
+                    index = 3,
+                    count = 4,
                     title = stringResource(R.string.settings_contact_title),
-                    hint = stringResource(R.string.settings_contact_hint)
+                    hint = stringResource(R.string.settings_contact_hint),
+                    leadingIcon = { LeadingIconBadge(imageVector = Icons.Filled.Email) }
                 ) {
                     // No email app is a real possibility; failing silently
                     // beats crashing Settings.
@@ -515,36 +615,68 @@ fun SettingsScreen(
     }
 }
 
-// ---- Reusable pieces ----
+// ---- Reusable Material 3 Expressive pieces ----
 
 @Composable
 private fun SectionHeader(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 8.dp)
+        modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp)
     )
 }
 
 @Composable
-private fun SettingsGroup(content: @Composable () -> Unit) {
-    Card(Modifier.fillMaxWidth()) {
-        Column { content() }
+private fun SegmentedGroup(content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        content()
     }
 }
 
 @Composable
-private fun GroupDivider() {
-    androidx.compose.material3.HorizontalDivider(
-        modifier = Modifier.padding(horizontal = 20.dp),
-        color = MaterialTheme.colorScheme.outlineVariant
-    )
+private fun LeadingIconBadge(@DrawableRes drawableRes: Int) {
+    Box(
+        modifier = Modifier
+            .size(38.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.secondaryContainer),
+        contentAlignment = Alignment.Center
+    ) {
+        M3Icon(
+            painter = painterResource(drawableRes),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
+private fun LeadingIconBadge(imageVector: ImageVector) {
+    Box(
+        modifier = Modifier
+            .size(38.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.secondaryContainer),
+        contentAlignment = Alignment.Center
+    ) {
+        M3Icon(
+            imageVector = imageVector,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.size(20.dp)
+        )
+    }
 }
 
 @Composable
 private fun RowTitle(title: String, hint: String?) {
-    Text(title, style = MaterialTheme.typography.titleMedium)
+    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
     if (hint != null) {
         Text(
             text = hint,
@@ -554,41 +686,84 @@ private fun RowTitle(title: String, hint: String?) {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SwitchRow(
+private fun SegmentedSwitchRow(
+    index: Int,
+    count: Int,
     title: String,
     hint: String?,
+    leadingIcon: @Composable () -> Unit,
     checked: Boolean,
     modifier: Modifier = Modifier,
     onCheckedChange: (Boolean) -> Unit
 ) {
-    Row(
+    SegmentedListItem(
+        onClick = { onCheckedChange(!checked) },
+        shapes = ListItemDefaults.segmentedShapes(index = index, count = count),
+        colors = ListItemDefaults.segmentedColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+        ),
+        leadingContent = leadingIcon,
+        supportingContent = hint?.let { { Text(it) } },
+        trailingContent = {
+            ExpressiveSwitch(checked = checked, onCheckedChange = onCheckedChange)
+        },
         modifier = modifier
-            .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(Modifier.weight(1f)) { RowTitle(title, hint) }
-        Spacer(Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Text(title, fontWeight = FontWeight.Medium)
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ClickRow(
+private fun SegmentedClickRow(
+    index: Int,
+    count: Int,
     title: String,
     hint: String?,
-    onClick: (() -> Unit)?
+    leadingIcon: @Composable () -> Unit,
+    trailingContent: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .let { if (onClick != null) it.clickable(onClick = onClick) else it }
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
+    SegmentedListItem(
+        onClick = onClick,
+        shapes = ListItemDefaults.segmentedShapes(index = index, count = count),
+        colors = ListItemDefaults.segmentedColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+        ),
+        leadingContent = leadingIcon,
+        supportingContent = hint?.let { { Text(it) } },
+        trailingContent = trailingContent ?: {
+            M3Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     ) {
-        Column(Modifier.weight(1f)) { RowTitle(title, hint) }
+        Text(title, fontWeight = FontWeight.Medium)
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun SegmentedInfoRow(
+    index: Int,
+    count: Int,
+    title: String,
+    hint: String?,
+    leadingIcon: @Composable () -> Unit
+) {
+    SegmentedListItem(
+        shapes = ListItemDefaults.segmentedShapes(index = index, count = count),
+        colors = ListItemDefaults.segmentedColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+        ),
+        leadingContent = leadingIcon,
+        supportingContent = hint?.let { { Text(it) } }
+    ) {
+        Text(title, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -608,7 +783,7 @@ internal fun TimePickerDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            TextButton(onClick = { onConfirm(state.hour * 60 + state.minute) }) {
+            Button(onClick = { onConfirm(state.hour * 60 + state.minute) }) {
                 Text(stringResource(android.R.string.ok))
             }
         },
@@ -621,34 +796,90 @@ internal fun TimePickerDialog(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AutomationSheet(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var copiedRes by remember { mutableStateOf<Int?>(null) }
+
+    LaunchedEffect(copiedRes) {
+        if (copiedRes != null) {
+            delay(1_800.milliseconds)
+            copiedRes = null
+        }
+    }
+
+    val actions = listOf(
+        R.string.automation_action_hush to ToggleActivity.ACTION_HUSH,
+        R.string.automation_action_unhush to ToggleActivity.ACTION_UNHUSH,
+        R.string.automation_action_toggle to ToggleActivity.ACTION_TOGGLE,
+        R.string.automation_action_media to ToggleActivity.ACTION_RESTORE_MEDIA
+    )
+
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(horizontal = 24.dp)) {
+        Column(Modifier.padding(horizontal = 20.dp)) {
             Text(
                 text = stringResource(R.string.automation_sheet_title),
-                style = MaterialTheme.typography.titleLarge
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = stringResource(R.string.automation_sheet_body),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Spacer(Modifier.height(12.dp))
-            listOf(
-                R.string.automation_action_hush,
-                R.string.automation_action_unhush,
-                R.string.automation_action_toggle,
-                R.string.automation_action_media
-            ).forEach { res ->
-                Text(
-                    text = stringResource(res),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                    modifier = Modifier.padding(vertical = 4.dp)
-                )
+            Spacer(Modifier.height(16.dp))
+            SegmentedGroup {
+                actions.forEachIndexed { index, (res, actionName) ->
+                    val labelText = stringResource(res)
+                    val isCopied = copiedRes == res
+                    SegmentedListItem(
+                        onClick = {
+                            context.getSystemService(ClipboardManager::class.java)
+                                ?.setPrimaryClip(ClipData.newPlainText("Shhh action", actionName))
+                            copiedRes = res
+                        },
+                        shapes = ListItemDefaults.segmentedShapes(index = index, count = actions.size),
+                        colors = ListItemDefaults.segmentedColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                        ),
+                        supportingContent = if (isCopied) {
+                            {
+                                Text(
+                                    text = stringResource(R.string.automation_copied),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        trailingContent = {
+                            if (isCopied) {
+                                M3Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = stringResource(R.string.automation_copied),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            } else {
+                                M3Icon(
+                                    painter = painterResource(R.drawable.ic_content_copy),
+                                    contentDescription = stringResource(R.string.automation_copy),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    ) {
+                        Text(
+                            text = labelText,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                }
             }
             Spacer(Modifier.height(32.dp))
         }

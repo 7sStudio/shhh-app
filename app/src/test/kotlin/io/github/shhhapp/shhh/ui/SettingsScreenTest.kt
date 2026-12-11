@@ -791,4 +791,22 @@ class SettingsScreenTest {
         val intent = nextViewIntent()
         assertEquals("https://dontkillmyapp.com", intent?.data?.toString())
     }
+
+    @Test
+    fun `tapping an automation action copies it to the clipboard and shows Copied`() {
+        setScreen()
+
+        composeTestRule.onNodeWithText("Automation").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("…action.HUSH", substring = true).performClick()
+        composeTestRule.waitForIdle()
+
+        val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+        assertEquals(
+            "io.github.shhhapp.shhh.action.HUSH",
+            clipboard?.primaryClip?.getItemAt(0)?.text?.toString()
+        )
+        composeTestRule.onNodeWithText("Copied").assertIsDisplayed()
+    }
 }

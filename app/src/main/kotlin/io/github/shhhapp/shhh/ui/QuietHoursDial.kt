@@ -1,6 +1,7 @@
 package io.github.shhhapp.shhh.ui
 
 import android.text.format.DateFormat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -16,8 +17,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -34,10 +37,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -57,12 +63,14 @@ import kotlin.math.sin
  * Bedtime-style 24-hour schedule dial: the quiet window is an arc on a clock
  * ring, with a draggable handle at each end (vibrate icon = start, speaker
  * icon = end). Midnight is at the top, time flows clockwise. The times in the
- * center are clickable for precise entry via the clock dialog.
+ * center sit inside subtle tonal pills so users immediately see they can tap
+ * for precise entry via the clock dialog.
  *
  * The physical clock ring is always laid out LTR so handles, labels, arc, and
  * pointer coordinates stay geometrically aligned even in RTL locales (Arabic,
  * Urdu), while the center readout preserves the user's layout direction.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun QuietHoursDial(
     startMinutes: Int,
@@ -86,6 +94,7 @@ fun QuietHoursDial(
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
     val parentLayoutDirection = LocalLayoutDirection.current
     val is24Hour = remember(context, configuration) { DateFormat.is24HourFormat(context) }
 
@@ -129,8 +138,24 @@ fun QuietHoursDial(
                                     change.position.x - centerPx, change.position.y - centerPx
                                 )
                                 when (dragging) {
-                                    Handle.START -> currentOnChange(minutes, currentEnd)
-                                    Handle.END -> currentOnChange(currentStart, minutes)
+                                    Handle.START -> {
+                                        if (minutes != currentStart) {
+                                            haptic.performHapticFeedback(
+                                                HapticFeedbackType.TextHandleMove
+                                            )
+                                            currentOnChange(minutes, currentEnd)
+                                        }
+                                    }
+
+                                    Handle.END -> {
+                                        if (minutes != currentEnd) {
+                                            haptic.performHapticFeedback(
+                                                HapticFeedbackType.TextHandleMove
+                                            )
+                                            currentOnChange(currentStart, minutes)
+                                        }
+                                    }
+
                                     null -> Unit
                                 }
                             },
@@ -210,7 +235,8 @@ fun QuietHoursDial(
                 containerColor = handleColor,
                 contentColor = onHandleColor,
                 iconRes = R.drawable.ic_vibration,
-                contentDescription = stringResource(R.string.quiet_hours_starts)
+                contentDescription = stringResource(R.string.quiet_hours_starts),
+                isDragging = dragging == Handle.START
             )
             HandleIcon(
                 minutes = endMinutes,
@@ -219,7 +245,8 @@ fun QuietHoursDial(
                 containerColor = handleColor,
                 contentColor = onHandleColor,
                 iconRes = R.drawable.ic_volume_up,
-                contentDescription = stringResource(R.string.quiet_hours_ends)
+                contentDescription = stringResource(R.string.quiet_hours_ends),
+                isDragging = dragging == Handle.END
             )
 
             // Center readout keeps the user's natural layout direction.
@@ -230,16 +257,17 @@ fun QuietHoursDial(
                         minutes = startMinutes,
                         onClick = onStartClick
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(6.dp))
                     CenterTime(
                         label = stringResource(R.string.quiet_hours_ends),
                         minutes = endMinutes,
                         onClick = onEndClick
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(6.dp))
                     Text(
                         text = formatDuration(startMinutes, endMinutes),
                         style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
@@ -278,6 +306,7 @@ private fun BoxScope.DialLabel(
     )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun HandleIcon(
     minutes: Int,
@@ -286,17 +315,27 @@ private fun HandleIcon(
     containerColor: Color,
     contentColor: Color,
     iconRes: Int,
-    contentDescription: String
+    contentDescription: String,
+    isDragging: Boolean
 ) {
     val angle = Math.toRadians(DialGeometry.minutesToAngle(minutes).toDouble())
     val offset = IntOffset(
         (radiusPx * cos(angle)).roundToInt(),
         (radiusPx * sin(angle)).roundToInt()
     )
+    val scale by animateFloatAsState(
+        targetValue = if (isDragging) 1.12f else 1f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "handleScale"
+    )
     Box(
         modifier = Modifier
             .absoluteOffset { offset }
             .size(handleRadius * 2)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(CircleShape),
         contentAlignment = Alignment.Center
     ) {
@@ -314,27 +353,33 @@ private fun HandleIcon(
 
 @Composable
 private fun CenterTime(label: String, minutes: Int, onClick: () -> Unit) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = ripple(),
                 role = Role.Button,
                 onClick = onClick
             )
-            .padding(horizontal = 12.dp, vertical = 2.dp)
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            text = formatMinutes(minutes),
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold
-        )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = formatMinutes(minutes),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
     }
 }
