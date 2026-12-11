@@ -3,6 +3,24 @@
 All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [SemVer](https://semver.org).
 
+## [1.8.0] - 2026-12-11
+
+### Fixed
+- 🔇 **Vibrate-only phones now actually hush loud media.** Previously, if your phone was already on vibrate/silent (`STREAM_RING == 0`) while media volume was up, Shhh treated the phone as already hushed — and tapping it turned your ringer back on. Shhh now sees that media is still audible, mutes media on tap, and restores *only* media when you un-hush, leaving your ringer on vibrate.
+- 🔔 **Unlinked notification volume is muted too.** On Android 14+ devices where ring and notification volumes are split, Shhh now mutes and restores `STREAM_NOTIFICATION` alongside ring and media, while continuing to leave `STREAM_ALARM` untouched.
+- 🔊 **Bluetooth loudspeakers and car stereos no longer un-mute media.** The headphones option now filters out public Bluetooth audio classes (loudspeakers, car audio, portable/HiFi speakers) so media only comes back for actual headphones, headsets, and LE Audio earbuds.
+- 🌙 **Editing Quiet hours mid-window updates the live hush.** Changing the Quiet hours end time while a Quiet hours hush is active reschedules the active timer and countdown immediately; turning Quiet hours off mid-window ends the scheduled hush without touching manual hushes.
+- 🧭 **RTL Quiet hours dial geometry fixed.** In Arabic and Urdu, the clock ring, quadrant labels, and start/end handles now stay pinned to the clockwise arc instead of mirroring off the track; quadrant labels also follow the device's 24-hour clock setting, and center taps no longer accidentally drag a handle.
+- 🔓 **Lock-screen "Restore now" works without unlocking.** Marked `ToggleActivity` with `showWhenLocked` so tapping "Restore now" from the countdown notification on the lock screen restores sound immediately.
+- 🧵 **No more main-thread audio blocking.** Moved `HushService` work and UI toggle calls off the main thread onto a dedicated background dispatcher, and bounded volume settle verification to 250 ms with explicit `Blocked` detection.
+- 📦 **Hardened built-in OTA updater.** Added HTTPS host allowlisting for GitHub release downloads, cleaned up partial APK files on cancellation as well as I/O errors, fixed `"null"` release notes display when a GitHub release has no body, throttled download progress updates, and auto-resumed download when returning from the "Install unknown apps" permission screen.
+- 🔐 **Batched permission dialogs.** Requesting headphones + notification permissions together now uses a single `RequestMultiplePermissions` flow so Android never drops the second prompt.
+
+### Changed
+- 🗓️ **Cleaner Settings UI & weekday toggles.** Added a sticky `TopAppBar` to Settings, replaced cramped `FilterChip` weekday buttons with accessible circular Material 3 toggles ordered by the locale's first day of week, preserved dialog/sheet state across configuration changes, and guarded external browser intents against devices with no browser installed.
+- 🧩 **Widget shows timed-hush return time & avoids wasted work.** Home screen widgets now show when sound will return during an active timed hush, and skip unnecessary Glance refreshes when no widgets of that style are placed.
+- 🎨 **Upgraded Compose Material 3 to stable `1.5.0`** (from `1.5.0-alpha27`) and moved Kover coverage gates to realistic thresholds (`>= 90%` line, `>= 80%` branch).
+
 ## [1.7.0] - 2026-11-11
 
 ### Added

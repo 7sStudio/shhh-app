@@ -5,8 +5,8 @@
 <h1 align="center">Shhh &#129323;</h1>
 
 <p align="center">
-  <strong>One tap to hush your phone</strong> — ringer to vibrate, media volume to zero.<br>
-  Tap again and everything comes back.
+  <strong>One tap to hush everything</strong> — ringer, notifications, and media volume to zero (even when your phone is already on vibrate).<br>
+  Tap again and only what Shhh muted comes back.
 </p>
 
 <p align="center">
@@ -25,7 +25,7 @@
   <a href="https://github.com/7sStudio/shhh-app/releases/latest"><img src="https://img.shields.io/github/v/release/7sStudio/shhh-app?sort=semver&amp;style=for-the-badge&amp;logo=android&amp;logoColor=white&amp;label=%E2%AC%87%EF%B8%8F%20Download%20APK&amp;color=322B66" alt="Download the latest APK" height="56"></a>
 </p>
 
-A tiny, modern quiet-mode toggle for the moments you need silence *now*: meetings, movies, sleep. No accounts, no ads, no analytics — the network is touched only if you use the built-in updater, and then only to ask GitHub for the latest release.
+Ever leave your phone on vibrate so calls won't ring, then open an app at work or on the train and a video blasts at full media volume? **Shhh** fixes that with one tap — silencing ringer, unlinked notifications, and media together, without touching alarms or Do Not Disturb. Distributed directly via **GitHub Releases** and **Obtainium** with a built-in over-the-air updater (no accounts, no ads, no analytics).
 
 | Home | Timed hush | Settings | Quick Settings tile | Widget |
 | :---: | :---: | :---: | :---: | :---: |
@@ -33,19 +33,20 @@ A tiny, modern quiet-mode toggle for the moments you need silence *now*: meeting
 
 ## Features
 
-- **One-tap hush** from three surfaces: a **Quick Settings tile**, a **home screen widget** (classic card or a transparent style that colors itself for your wallpaper), or the app — ring volume to 0, media volume to 0.
+- **One-tap hush** from three surfaces: a **Quick Settings tile**, a **home screen widget** (classic card or a transparent style that colors itself for your wallpaper, with return time shown during timed hushes), or the app — ringer, unlinked notification channel, and media volume to zero.
+- **Works even when you're already on vibrate** — if your phone is already silenced for calls (`STREAM_RING == 0`) while media is loud, Shhh still recognizes that media can blast, mutes media on tap, and later restores *only* media without unexpectedly turning your ringer back on.
 - **Smart restore** — un-hushing brings media volume back to exactly what it was before (or a fixed level you choose), and never overrides a slider you have already raised yourself.
-- **Timed hush** — 15 min, 30 min, 1 h, 2 h, or **until a time you pick**; sound returns on its own at the exact minute — even if the phone was switched off when the time came — with an optional **Live Update countdown** in the status bar and a "Restore now" action.
-- **Quiet hours** — automatic schedule with start/end times and per-weekday control. A phone that restarts inside the window is hushed when it comes back up.
-- **Headphones option** — media un-mutes when Bluetooth headphones connect (call, media-only and LE Audio earbuds alike); the ringer stays hushed.
+- **Timed hush** — 15 min, 30 min, 1 h, 2 h, or **until a time you pick**; sound returns on its own at the exact minute — even if the phone was switched off when the time came — with an optional **Live Update countdown** in the status bar and a lock-screen-ready "Restore now" action.
+- **Quiet hours** — automatic schedule with start/end times and per-weekday control. Editing the end time or toggling Quiet hours mid-window updates the live hush immediately, and a phone that restarts inside the window catches up when it comes back up.
+- **Headphones option** — media un-mutes when Bluetooth headphones connect (call, media-only and LE Audio earbuds alike) while ignoring public Bluetooth loudspeakers and car stereos; the ringer stays hushed.
 - **Launcher shortcuts** — long-press the app icon: Toggle · Hush 30 min · Hush 1 hour. Long-pressing the Quick Settings tile opens the app.
 - **Automation friendly** — Tasker, MacroDroid and routines can trigger it (see below).
-- **True to reality** — the toggle reads the phone's *actual* state, so it never drifts out of sync with the volume keys or system settings.
-- **Alarms always ring** — Shhh only ever moves the ring and media sliders. The alarm stream is a separate one it never touches, so a hushed phone still wakes you at full alarm volume. (Android's own "Total silence" mode does silence alarms — that is your setting doing it, not Shhh.)
-- **Never touches Do Not Disturb** — Shhh moves two volume sliders and nothing else. It never switches ringer modes, so it can neither start nor end a Do Not Disturb, Bedtime or driving mode. If one of yours is running, it wins: un-hushing restores the sliders and your mode keeps the phone as quiet as you told it to.
+- **True to reality** — the toggle reads the phone's *actual* audio streams, so it never drifts out of sync with the volume keys or system settings.
+- **Alarms always ring** — Shhh never touches `STREAM_ALARM`, so a hushed phone still wakes you at full alarm volume. (Android's own "Total silence" mode does silence alarms — that is your setting doing it, not Shhh.)
+- **Never touches Do Not Disturb** — Shhh moves volume sliders and nothing else. It never switches ringer modes, so it can neither start nor end a Do Not Disturb, Bedtime or driving mode. If one of yours is running, it wins: un-hushing restores the sliders and your mode keeps the phone as quiet as you told it to.
 - **Material 3 Expressive** — dynamic Material You colors from your wallpaper and palette, light/dark, themed icon, springy shape-morphing UI.
-- **Multilingual** — fully translated into **French**, **Arabic**, **Spanish**, **Portuguese**, **Simplified Chinese**, **Japanese**, **Korean**, **Hindi**, **Bengali**, **Russian**, **Urdu** and **German**, with full Right-to-Left (RTL) support for Arabic and Urdu.
-- **Built-in updater** — an optional hourly check against this repo's [latest release](https://github.com/7sStudio/shhh-app/releases/latest) (off by default), plus a manual "Check for updates" in Settings that downloads the APK and hands it to Android's installer.
+- **Multilingual** — fully translated into **French**, **Arabic**, **Spanish**, **Portuguese**, **Simplified Chinese**, **Japanese**, **Korean**, **Hindi**, **Bengali**, **Russian**, **Urdu** and **German**, with full Right-to-Left (RTL) support (including clock-accurate RTL Quiet Hours dial geometry) for Arabic and Urdu.
+- **Built-in OTA updater** — checks this repo's [latest release](https://github.com/7sStudio/shhh-app/releases/latest) (optional hourly auto-check or manual "Check for updates" in Settings), verifies HTTPS downloads against trusted GitHub release hosts, and hands the APK directly to Android's package installer.
 
 ## What access it needs, and why
 
@@ -122,26 +123,25 @@ keyPassword=…
 ## Testing
 
 ```bash
-./gradlew testDebugUnitTest      # 526 JVM unit tests (Robolectric + Compose UI test)
-./gradlew koverVerifyDebug       # coverage gate
+./gradlew testDebugUnitTest      # 539 JVM unit tests (Robolectric + Compose UI test)
+./gradlew koverVerifyDebug       # coverage gate (>= 90% line, >= 80% branch)
 ./gradlew koverHtmlReportDebug   # coverage report -> app/build/reports/kover/htmlDebug
-./gradlew connectedAndroidTest   # 80 integration tests on a device/emulator
+./gradlew connectedAndroidTest   # 81 integration tests on a device/emulator
+./gradlew :smoke:connectedCheck -PreleaseSmoke  # 3 minified release smoke tests
 ./gradlew lintDebug              # Android Lint
 ```
 
-Every line of the app is covered except one: the `throw NoWhenBranchMatchedException()`
-Kotlin emits for the exhaustive `when` over the two-value `Screen` enum, which is
-unreachable without adding a third screen. `koverVerifyDebug` enforces that, so a
-regression fails the build. The Compose screens, the Glance widget, the Quick
-Settings tile, the trampoline activity, the alarm receivers and the momentary
-foreground service all run headless under Robolectric.
+`koverVerifyDebug` enforces at least **90% line coverage** and **80% branch coverage** across the app. The Compose screens, the Glance widget, the Quick Settings tile, the trampoline activity, the alarm receivers and the momentary foreground service all run headless under Robolectric, backed by on-device integration tests and a minified release smoke suite.
 
 CI builds, tests, checks coverage and lints every push, and smoke-tests the minified release build on an emulator; tagging `v*` builds and publishes a release APK automatically. The on-device suite runs locally (`./gradlew connectedAndroidTest`).
 
 ## Distribution
 
-- **GitHub Releases** — APKs are attached by the [release workflow](.github/workflows/release.yml), and the app's built-in updater keeps installs current from there.
-- **Play-ready** — targetSdk meets current Play requirements; the `specialUse` foreground service declaration text is in the manifest; [privacy policy](PRIVACY.md) included.
+Shhh is distributed directly — **not on Google Play** — so it can ship with a built-in over-the-air GitHub updater without store restrictions:
+
+- **GitHub Releases** — signed APKs are published by the [release workflow](.github/workflows/release.yml), and the app's built-in updater keeps installs current over the air.
+- **Obtainium** — add the repo directly using the badge above for automatic update tracking.
+- **[Privacy policy](PRIVACY.md)** — zero data collection; network access is used strictly for checking and downloading releases from GitHub.
 
 ## Icon licensing
 
