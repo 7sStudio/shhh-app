@@ -3,6 +3,20 @@
 All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [SemVer](https://semver.org).
 
+## [1.9.0] - 2026-12-11
+
+### Added
+- 🎛️ **Live stream status badges & loud-media warning.** The Home screen now shows independent **Ring**, **Media**, and **Alarms on** pills, and explicitly calls out *"Vibrate on · media still loud"* whenever your phone is on vibrate while media can still blast.
+- ⏱️ **Wavy countdown card with one-tap `+15 min` extension.** Active timed hushes now display a Material 3 Expressive wavy progress indicator, a quick `+15 min` extend button, and a filled `End now` action.
+- 📋 **One-tap copyable automation intents.** Settings → Automation now renders each intent action as a tappable segmented card that copies the full `io.github.shhhapp.shhh.action.*` string straight to your clipboard with instant confirmation.
+
+### Changed
+- ✨ **Full Material 3 Expressive UI overhaul.** Wired `MaterialExpressiveTheme` with `MotionScheme.expressive()` spring physics and adaptive Light/Dark surface elevation across the app.
+- 🫧 **Organic shape-morphing hero toggle.** The main hush button now morphs smoothly between `MaterialShapes.Circle` and `MaterialShapes.Cookie4Sided` with spring physics, paired with a tonal Settings icon button and connected `ButtonGroup` timer chips.
+- 🧭 **Pixel-style Settings redesign.** Replaced flat cards and dividers with a collapsible `MediumFlexibleTopAppBar`, `SegmentedListItem` groups with leading tonal icon badges, check/close thumb icons on switches, a non-deprecated `SliderState` volume slider, and a `ContainedLoadingIndicator` during manual update checks.
+- 🌙 **Tactile Quiet Hours dial.** Added tonal pill containers around the clickable Start/End center readouts, subtle `1.12×` scale-up on the active dragged handle, and crisp haptic ticks on every 15-minute step.
+- 💬 **Polished dialogs & 13-locale parity.** Upgraded the Update and Exact Alarm dialogs with top icons and filled primary buttons, and translated all new UI strings across all 13 supported locales.
+
 ## [1.8.0] - 2026-12-11
 
 ### Fixed
