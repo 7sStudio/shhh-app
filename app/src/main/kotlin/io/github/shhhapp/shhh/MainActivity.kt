@@ -274,7 +274,7 @@ fun ShhhApp(
                 },
                 onQuietHoursToggled = { enabled ->
                     settings.quietHoursEnabled = enabled
-                    onQuietHoursChanged(context, manager)
+                    manager.onQuietHoursScheduleChanged()
                     refresh()
                 },
                 onRequestExactAlarmAccess = { requestExactAlarmAccess() },
@@ -286,7 +286,7 @@ fun ShhhApp(
                 canScheduleExact = canScheduleExact,
                 onBack = { screen = Screen.HOME },
                 onQuietHoursChanged = {
-                    onQuietHoursChanged(context, manager)
+                    manager.onQuietHoursScheduleChanged()
                     refresh()
                 },
                 onSettingChanged = { settingsRevision++ },
@@ -297,12 +297,4 @@ fun ShhhApp(
             )
         }
     }
-}
-
-/** Re-syncs the alarm and hushes immediately when enabling mid-window. */
-private fun onQuietHoursChanged(context: Context, manager: HushManager) {
-    HushAlarms.syncQuietHoursAlarm(context)
-    // A phone that is already hushed is left as it is: no timer is put on a
-    // hush the user started themselves.
-    manager.hushForQuietWindow(onlyIfAudible = true)
 }

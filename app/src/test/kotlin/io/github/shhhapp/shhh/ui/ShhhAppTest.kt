@@ -176,6 +176,7 @@ class ShhhAppTest {
     @Test
     fun `the home screen shows the phone's actual sound state`() {
         ringVolume = 0
+        mediaVolume = 0
 
         launchApp()
 
@@ -536,18 +537,19 @@ class ShhhAppTest {
     }
 
     @Test
-    fun `turning quiet hours back off leaves the current state alone`() {
+    fun `turning quiet hours back off ends a quiet-hours hush cleanly`() {
         setQuietWindow(startOffset = -60, endOffset = 60)
         launchApp()
         composeTestRule.onNodeWithTag("quiet_hours_switch").performScrollTo().performClick()
         composeTestRule.waitForIdle()
+        assertEquals(0, ringVolume)
 
         composeTestRule.onNodeWithTag("quiet_hours_switch").performScrollTo().performClick()
         composeTestRule.waitForIdle()
 
         assertFalse(settings.quietHoursEnabled)
-        // Disabling the schedule must not un-hush a phone that is already quiet.
-        assertEquals(0, ringVolume)
+        assertTrue("disabling active quiet hours restores sound", ringVolume > 0)
+        assertEquals(0L, settings.timerEndMillis)
     }
 
     // ---- ringer changes made elsewhere ----
@@ -559,6 +561,7 @@ class ShhhAppTest {
 
         composeTestRule.runOnUiThread {
             ringVolume = 0
+            mediaVolume = 0
             context.sendBroadcast(Intent(AudioManager.RINGER_MODE_CHANGED_ACTION))
         }
         shadowOf(android.os.Looper.getMainLooper()).idle()
@@ -580,6 +583,7 @@ class ShhhAppTest {
     @Test
     fun `opening the app on a hushed phone keeps the headphones offer`() {
         ringVolume = 0
+        mediaVolume = 0
         postStandInHeadphonesOffer(context)
 
         launchApp()

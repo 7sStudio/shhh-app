@@ -10,37 +10,50 @@ import androidx.core.app.NotificationCompat
 import io.github.shhhapp.shhh.R
 import io.github.shhhapp.shhh.audio.HeadsetReceiver
 import io.github.shhhapp.shhh.core.HushManager
-import io.github.shhhapp.shhh.core.QuietHours
 import io.github.shhhapp.shhh.core.QuietModeController
 import io.github.shhhapp.shhh.notify.CountdownNotifier
 import java.time.LocalDateTime
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * Momentary foreground service that applies a scheduled hush transition and
  * stops. Runs for well under a second; its notification is silent and
  * minimum-importance, so it never visibly interrupts.
  *
- * Why an FGS at all: Android 16+ audio hardening silently drops ringer and
- * volume changes from background processes unless the app has a visible
- * activity or a running (non-short) foreground service.
- *
- * It also serves the Quick Settings tile. A tile's own process is background
- * for audio purposes, so its writes are dropped; the obvious workaround —
- * bouncing through a visible activity — is worse, because
- * [android.service.quicksettings.TileService.startActivityAndCollapse] closes
- * the shade, and a toggle tile must behave like Wi-Fi or the torch and leave
- * it open. Handing the work to this service applies the change with no UI at
- * all, so the shade stays exactly where the user left it.
+ * Volume writes and bounded settle checks run off the main thread on a
+ * single-threaded worker dispatcher so incoming intents execute in order
+ * without ever stalling the UI thread.
  */
 class HushService : Service() {
+
+    private var serviceScope: CoroutineScope? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startAsForeground()
-        handleIntent(intent)
-        stopSelf(startId)
+        val scope = serviceScope ?: CoroutineScope(SupervisorJob() + workerDispatcher).also {
+            serviceScope = it
+        }
+        scope.launch {
+            try {
+                handleIntent(intent)
+            } finally {
+                stopSelf(startId)
+            }
+        }
         return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        serviceScope?.cancel()
+        serviceScope = null
+        super.onDestroy()
     }
 
     internal fun handleIntent(intent: Intent?, now: LocalDateTime = LocalDateTime.now()) {
@@ -99,6 +112,10 @@ class HushService : Service() {
 
     companion object {
         private const val NOTIFICATION_ID = 2
+
+        /** Runs service work off the main thread in order; overridable in tests. */
+        internal var workerDispatcher: CoroutineDispatcher =
+            Dispatchers.Default.limitedParallelism(1)
 
         const val ACTION_TOGGLE = "io.github.shhhapp.shhh.service.TOGGLE"
         const val ACTION_HUSH = "io.github.shhhapp.shhh.service.HUSH"

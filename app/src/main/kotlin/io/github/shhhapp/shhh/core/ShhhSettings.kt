@@ -19,7 +19,9 @@ class ShhhSettings(context: Context) {
     enum class RestoreMode { PREVIOUS, FIXED }
 
     var restoreMode: RestoreMode
-        get() = RestoreMode.entries[prefs.getInt(KEY_RESTORE_MODE, RestoreMode.PREVIOUS.ordinal)]
+        get() = RestoreMode.entries.getOrElse(
+            prefs.getInt(KEY_RESTORE_MODE, RestoreMode.PREVIOUS.ordinal)
+        ) { RestoreMode.PREVIOUS }
         set(value) = prefs.edit { putInt(KEY_RESTORE_MODE, value.ordinal) }
 
     /** Restore target as a percentage of max media volume, used in [RestoreMode.FIXED]. */
@@ -36,6 +38,36 @@ class ShhhSettings(context: Context) {
     var previousRingVolume: Int
         get() = prefs.getInt(KEY_PREVIOUS_RING_VOLUME, NO_SAVED_VOLUME)
         set(value) = prefs.edit { putInt(KEY_PREVIOUS_RING_VOLUME, value) }
+
+    /** Notification volume captured when unlinked from ring; [NO_SAVED_VOLUME] when unknown. */
+    var previousNotificationVolume: Int
+        get() = prefs.getInt(KEY_PREVIOUS_NOTIFICATION_VOLUME, NO_SAVED_VOLUME)
+        set(value) = prefs.edit { putInt(KEY_PREVIOUS_NOTIFICATION_VOLUME, value) }
+
+    /** True while a hush started by Shhh is active (cleared on unhush or external un-hush). */
+    var shhhSessionActive: Boolean
+        get() = prefs.getBoolean(KEY_SHHH_SESSION_ACTIVE, false)
+        set(value) = prefs.edit { putBoolean(KEY_SHHH_SESSION_ACTIVE, value) }
+
+    /**
+     * True when the active Shhh session actually lowered the ring slider from
+     * audible to 0. False when the phone was already on vibrate/silent when
+     * Shhh hushed media — so un-hushing restores media without ambushing the
+     * user by turning their ringer back on.
+     */
+    var shhhMutedRing: Boolean
+        get() = prefs.getBoolean(KEY_SHHH_MUTED_RING, false)
+        set(value) = prefs.edit { putBoolean(KEY_SHHH_MUTED_RING, value) }
+
+    /** True when the active Shhh session muted an unlinked notification slider. */
+    var shhhMutedNotification: Boolean
+        get() = prefs.getBoolean(KEY_SHHH_MUTED_NOTIFICATION, false)
+        set(value) = prefs.edit { putBoolean(KEY_SHHH_MUTED_NOTIFICATION, value) }
+
+    /** True when the active hush timer was armed by Quiet Hours rather than manually. */
+    var quietHoursTimerActive: Boolean
+        get() = prefs.getBoolean(KEY_QUIET_HOURS_TIMER_ACTIVE, false)
+        set(value) = prefs.edit { putBoolean(KEY_QUIET_HOURS_TIMER_ACTIVE, value) }
 
     /**
      * Last quiet state observed while the ring volume was still readable.
@@ -130,6 +162,11 @@ class ShhhSettings(context: Context) {
         private const val KEY_FIXED_RESTORE_PERCENT = "fixed_restore_percent"
         private const val KEY_PREVIOUS_MEDIA_VOLUME = "previous_media_volume"
         private const val KEY_PREVIOUS_RING_VOLUME = "previous_ring_volume"
+        private const val KEY_PREVIOUS_NOTIFICATION_VOLUME = "previous_notification_volume"
+        private const val KEY_SHHH_SESSION_ACTIVE = "shhh_session_active"
+        private const val KEY_SHHH_MUTED_RING = "shhh_muted_ring"
+        private const val KEY_SHHH_MUTED_NOTIFICATION = "shhh_muted_notification"
+        private const val KEY_QUIET_HOURS_TIMER_ACTIVE = "quiet_hours_timer_active"
         private const val KEY_LAST_KNOWN_QUIET = "last_known_quiet"
         private const val KEY_LIVE_COUNTDOWN = "live_countdown_enabled"
         private const val KEY_HEADPHONES_RESTORE = "headphones_auto_restore"

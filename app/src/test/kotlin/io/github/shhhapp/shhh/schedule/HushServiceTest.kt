@@ -18,6 +18,7 @@ import io.github.shhhapp.shhh.tile.ShhhTileService
 import java.time.DayOfWeek
 import java.time.LocalDateTime
 import java.time.ZoneId
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -26,6 +27,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlinx.coroutines.Dispatchers
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -47,6 +49,7 @@ class HushServiceTest {
     fun setUp() {
         // Statics survive across the methods of one Robolectric class run.
         ShhhTileService.listeningInstance = null
+        HushService.workerDispatcher = Dispatchers.Unconfined
         context = ApplicationProvider.getApplicationContext()
         audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -60,6 +63,11 @@ class HushServiceTest {
         audioManager.ringerMode = AudioManager.RINGER_MODE_NORMAL
         ring = 3
         audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, 5, 0)
+    }
+
+    @After
+    fun tearDown() {
+        HushService.workerDispatcher = Dispatchers.Default.limitedParallelism(1)
     }
 
     /** Hushed means "ring volume 0" — the slider shhh reads and writes. */
@@ -78,6 +86,7 @@ class HushServiceTest {
     fun `ACTION_TIMER_RESTORE triggers unhush`() {
         // Setup: phone is quiet
         ring = 0
+        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0)
         settings.previousRingVolume = 4
         settings.timerEndMillis = System.currentTimeMillis() + 1000
 

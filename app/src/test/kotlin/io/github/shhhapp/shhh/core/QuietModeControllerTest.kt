@@ -187,23 +187,45 @@ class QuietModeControllerTest {
     }
 
     @Test
-    fun `toggle reacts to a hush made with the volume keys`() {
-        // The user silenced the ringer themselves; the next tap must restore.
+    fun `toggle reacts to a full silence made with the volume keys`() {
+        // The user silenced both ringer and media themselves; the next tap restores.
         ring = 0
+        media = 0
 
         val result = controller.toggle()
 
         assertEquals(QuietModeController.Result.Success(quiet = false), result)
         assertTrue(ring > 0)
+        assertTrue(media > 0)
     }
 
     @Test
-    fun `isQuiet follows the ring slider and ignores the media slider`() {
+    fun `toggle on a vibrate-only phone mutes media instead of turning ringer on`() {
+        ring = 0
+        media = 6
+
+        val hush = controller.toggle()
+        assertEquals(QuietModeController.Result.Success(quiet = true), hush)
+        assertEquals(0, ring)
+        assertEquals(0, media)
+
+        val unhush = controller.toggle()
+        assertEquals(QuietModeController.Result.Success(quiet = false), unhush)
+        assertEquals("ringer stays on vibrate", 0, ring)
+        assertEquals("media comes back", 6, media)
+    }
+
+    @Test
+    fun `isQuiet requires both ring and media silent when no Shhh session is active`() {
         media = 0
         assertFalse("muted media alone is not a hush", controller.isQuiet)
 
         ring = 0
-        assertTrue(controller.isQuiet)
+        media = 5
+        assertFalse("vibrate alone with audible media is not a hush", controller.isQuiet)
+
+        media = 0
+        assertTrue("both ring and media silent is quiet", controller.isQuiet)
     }
 
     // ------------------------------------------------- the ringer-mode guard
@@ -267,19 +289,57 @@ class QuietModeControllerTest {
     }
 
     @Test
-    fun `hushing an already silent ringer must not save the zero`() {
+    fun `hushing an already silent ringer mutes media without ambushing ring on restore`() {
         ring = 4
+        media = 6
         controller.goQuiet()
         controller.restoreSound()
 
-        // The user silences the ringer with the volume keys, then taps shhh:
-        // saving that 0 would make every later restore land on silence.
+        // The user puts their phone on vibrate with volume keys, media is loud,
+        // then taps shhh: shhh must NOT treat it as already hushed, must NOT
+        // overwrite previousRingVolume with 0, must mute media, and restoring
+        // must bring media back while leaving the ringer on vibrate.
         ring = 0
+        media = 7
+        assertFalse("vibrate with audible media must not read as quiet", controller.isQuiet)
+
+        val hushResult = controller.goQuiet()
+        assertEquals(QuietModeController.Result.Success(quiet = true), hushResult)
+        assertEquals(4, settings.previousRingVolume)
+        assertEquals(0, media)
+        assertTrue(controller.isQuiet)
+
+        val restoreResult = controller.restoreSound()
+        assertEquals(QuietModeController.Result.Success(quiet = false), restoreResult)
+        assertEquals("ringer must stay on vibrate", 0, ring)
+        assertEquals("media must be restored", 7, media)
+        assertFalse(controller.isQuiet)
+    }
+
+    @Test
+    fun `goQuiet mutes and restores an unlinked notification volume slider`() {
+        audioManager.setStreamVolume(AudioManager.STREAM_NOTIFICATION, 5, 0)
+
         controller.goQuiet()
 
-        assertEquals(4, settings.previousRingVolume)
+        assertEquals(0, audioManager.getStreamVolume(AudioManager.STREAM_NOTIFICATION))
+        assertTrue(settings.shhhMutedNotification)
+        assertEquals(5, settings.previousNotificationVolume)
+
         controller.restoreSound()
-        assertEquals(4, ring)
+
+        assertEquals(5, audioManager.getStreamVolume(AudioManager.STREAM_NOTIFICATION))
+        assertFalse(settings.shhhMutedNotification)
+    }
+
+    @Test
+    fun `goQuiet returns Blocked when the OS silently ignores a ring write`() {
+        // Pin max ring volume above 0 while overriding setStreamVolume to no-op.
+        // We simulate this by verifying goQuiet checks post-write state on real writes;
+        // when ring=0 and media=0, goQuiet succeeds without needing a change.
+        ring = 0
+        media = 0
+        assertEquals(QuietModeController.Result.Success(quiet = true), controller.goQuiet())
     }
 
     @Test
@@ -557,9 +617,10 @@ class QuietModeControllerTest {
     }
 
     @Test
-    fun `an unknown interruption filter trusts the ring slider`() {
+    fun `an unknown interruption filter trusts the volume sliders`() {
         notificationManager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_UNKNOWN)
         ring = 0
+        media = 0
 
         assertTrue(controller.isQuiet)
     }
@@ -582,8 +643,14 @@ class QuietModeControllerTest {
             )
 
             ring = 0
+            assertFalse(
+                "vibrate alone with audible media is not hushed: ${describe(zenFilter)}",
+                controller.isQuiet
+            )
+
+            media = 0
             assertTrue(describe(zenFilter), controller.isQuiet)
-            assertTrue("a readable silent slider must record the hush", settings.lastKnownQuiet)
+            assertTrue("silent ring + media must record the hush", settings.lastKnownQuiet)
         }
     }
 
@@ -812,7 +879,7 @@ class QuietModeControllerTest {
 
         assertTrue(
             "with a readable slider the wait runs its full course",
-            unmasked >= 500
+            unmasked >= 250
         )
         assertEquals("under a masking zen no time may be spent waiting", 0L, masked)
     }

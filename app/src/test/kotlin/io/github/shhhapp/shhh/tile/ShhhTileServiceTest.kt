@@ -161,6 +161,7 @@ class ShhhTileServiceTest {
     @Test
     fun `listening on a hushed phone shows the active tile`() {
         ring = 0
+        media = 0
         val service = buildService()
 
         service.onStartListening()
@@ -185,6 +186,7 @@ class ShhhTileServiceTest {
     @Test
     fun `opening the shade on a hushed phone keeps the headphones offer`() {
         ring = 0
+        media = 0
         postStandInHeadphonesOffer(context)
         val service = buildService()
 
@@ -335,6 +337,7 @@ class ShhhTileServiceTest {
     @Test
     fun `clicking a hushed phone optimistically shows the inactive tile`() {
         ring = 0
+        media = 0
         val service = buildService()
         service.onStartListening()
         assertEquals(Tile.STATE_ACTIVE, service.qsTile.state)
@@ -491,6 +494,7 @@ class ShhhTileServiceTest {
         assertEquals(Tile.STATE_INACTIVE, service.qsTile.state)
 
         ring = 0
+        media = 0
         context.sendBroadcast(Intent(AudioManager.RINGER_MODE_CHANGED_ACTION))
         shadowOf(Looper.getMainLooper()).idle()
 
@@ -593,6 +597,7 @@ class ShhhTileServiceTest {
 
         old.onStopListening()
         ring = 0
+        media = 0
         ShhhTileService.requestTileRefresh()
 
         assertEquals(Tile.STATE_ACTIVE, live.qsTile.state)
@@ -638,6 +643,7 @@ class ShhhTileServiceTest {
         service.onStartListening()
 
         ring = 0
+        media = 0
         context.sendBroadcast(Intent(AudioManager.RINGER_MODE_CHANGED_ACTION))
         shadowOf(Looper.getMainLooper()).idle()
 

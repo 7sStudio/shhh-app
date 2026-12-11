@@ -55,7 +55,10 @@ class HushManager(private val context: Context) {
         // strings): bounded here, so no value can overflow into a timer that
         // ends in the past.
         val minutes = durationMinutes.coerceIn(1L, MAX_TIMED_HUSH_MINUTES)
-        return hushTimed(System.currentTimeMillis() + minutes * 60_000L)
+        return hushTimed(
+            endMillis = System.currentTimeMillis() + minutes * 60_000L,
+            fromQuietHours = false
+        )
     }
 
     /**
@@ -68,19 +71,28 @@ class HushManager(private val context: Context) {
         now: LocalDateTime = LocalDateTime.now()
     ): QuietModeController.Result {
         val today = now.toLocalDate().atTime(minutesOfDay / 60, minutesOfDay % 60)
-        return hushUntil(if (today.isAfter(now)) today else today.plusDays(1))
+        return hushUntil(
+            end = if (today.isAfter(now)) today else today.plusDays(1),
+            fromQuietHours = false
+        )
     }
 
     /** Hushes until [end]; used by quiet-hours starts. Same alarm rule as [hush]. */
-    fun hushUntil(end: LocalDateTime): QuietModeController.Result =
-        hushTimed(end.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
+    fun hushUntil(
+        end: LocalDateTime,
+        fromQuietHours: Boolean = false
+    ): QuietModeController.Result =
+        hushTimed(
+            endMillis = end.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+            fromQuietHours = fromQuietHours
+        )
 
     /**
      * Hushes for the quiet-hours window [now] falls in, until that window
-     * ends, and remembers the window as dealt with — whatever the outcome, so
-     * a later look at the same window (a reboot, a clock change) does not
-     * hush again a phone the user has since un-hushed. Does nothing outside a
-     * window or with quiet hours off.
+     * ends, and remembers the window as dealt with once it has actually been
+     * handled — so a failed attempt (e.g., missing permission) is NOT marked
+     * handled and will retry once the grant arrives, while a handled window
+     * is not re-hushed after a reboot if the user manually un-hushed.
      *
      * [onlyIfAudible] leaves an already hushed phone untouched, for the case
      * where the user is editing the schedule rather than a start coming due.
@@ -90,9 +102,49 @@ class HushManager(private val context: Context) {
         onlyIfAudible: Boolean = false
     ) {
         val window = QuietHours.activeWindow(now, QuietHours.fromSettings(settings)) ?: return
-        settings.lastQuietWindowStart = window.start.toEpochSecond(ZoneOffset.UTC)
-        if (onlyIfAudible && controller.isQuiet) return
-        hushUntil(window.end)
+        val windowKey = window.start.toEpochSecond(ZoneOffset.UTC)
+        if (onlyIfAudible && controller.isQuiet) {
+            settings.lastQuietWindowStart = windowKey
+            return
+        }
+        val result = hushUntil(window.end, fromQuietHours = true)
+        if (result is QuietModeController.Result.Success) {
+            settings.lastQuietWindowStart = windowKey
+        }
+    }
+
+    /**
+     * Re-syncs the quiet-hours alarm and reconciles any active quiet-hours
+     * hush with the updated schedule:
+     *  - If quiet hours were disabled or [now] is no longer inside a window
+     *    while a quiet-hours timer is running, cancels that quiet-hours timer
+     *    and restores sound (never touching a manual user timer).
+     *  - If [now] IS inside a window and a quiet-hours timer is already
+     *    running, updates the timer/countdown to the new window end.
+     *  - If [now] IS inside a window and the phone is audible, hushes now.
+     */
+    fun onQuietHoursScheduleChanged(now: LocalDateTime = LocalDateTime.now()) {
+        HushAlarms.syncQuietHoursAlarm(context, now)
+        val window = QuietHours.activeWindow(now, QuietHours.fromSettings(settings))
+        if (window == null) {
+            if (settings.quietHoursTimerActive) {
+                if (controller.isQuiet) {
+                    unhush()
+                } else {
+                    disarmTimer()
+                    refreshSurfaces()
+                }
+            }
+            return
+        }
+        if (settings.quietHoursTimerActive && controller.isQuiet) {
+            val newEndMillis = window.end.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            armTimer(newEndMillis, fromQuietHours = true)
+            settings.lastQuietWindowStart = window.start.toEpochSecond(ZoneOffset.UTC)
+            refreshSurfaces()
+        } else {
+            hushForQuietWindow(now = now, onlyIfAudible = true)
+        }
     }
 
     /**
@@ -105,14 +157,17 @@ class HushManager(private val context: Context) {
         return settings.lastQuietWindowStart != window.start.toEpochSecond(ZoneOffset.UTC)
     }
 
-    private fun hushTimed(endMillis: Long): QuietModeController.Result {
+    private fun hushTimed(
+        endMillis: Long,
+        fromQuietHours: Boolean
+    ): QuietModeController.Result {
         // Checked before any volume write, so a refusal really changed nothing.
         if (!HushAlarms.canScheduleExact(context)) {
             return QuietModeController.Result.NeedsExactAlarmAccess
         }
         val result = controller.goQuiet()
         if (result is QuietModeController.Result.Success) {
-            armTimer(endMillis)
+            armTimer(endMillis, fromQuietHours = fromQuietHours)
             refreshSurfaces()
         }
         return result
@@ -138,6 +193,7 @@ class HushManager(private val context: Context) {
      */
     fun onTimerFired(): QuietModeController.Result {
         if (!controller.isQuiet) {
+            controller.clearSession()
             clearTimer()
             return QuietModeController.Result.Success(quiet = false)
         }
@@ -151,6 +207,7 @@ class HushManager(private val context: Context) {
 
     private fun clearTimer() {
         settings.timerEndMillis = 0L
+        settings.quietHoursTimerActive = false
         clearNotifications()
     }
 
@@ -165,20 +222,18 @@ class HushManager(private val context: Context) {
 
     /**
      * Retires everything a hush left standing once the phone turns out to be
-     * audible again: a running timer (its alarm and stored end), the
-     * countdown notification, and the headphones offer. Un-hushing through
-     * shhh already does all of that; this covers the ways a hush ends without
-     * shhh being asked (the volume slider, system settings), which only show
-     * up when a surface next re-reads the phone.
+     * audible again: active session markers, a running timer (its alarm and
+     * stored end), the countdown notification, and the headphones offer.
      *
      * Call it ONLY where a surface observes the phone (activity resume, the
      * ringer / interruption-filter broadcasts, the shade opening), never on
-     * the refresh that follows shhh's own transition: a ring write that has
-     * not settled yet would read as "not hushed" there and disarm the timer
-     * that was just armed.
+     * the refresh that follows shhh's own transition.
      */
     fun retireStaleHush() {
-        if (!controller.isQuiet) disarmTimer()
+        if (!controller.isQuiet) {
+            controller.clearSession()
+            disarmTimer()
+        }
     }
 
     /** True when the headphones option is on and the phone is currently hushed. */
@@ -208,9 +263,10 @@ class HushManager(private val context: Context) {
      * and this call; the hush then stands untimed (it already happened) and
      * nothing claims a restore that no alarm will perform.
      */
-    private fun armTimer(endMillis: Long) {
+    private fun armTimer(endMillis: Long, fromQuietHours: Boolean) {
         if (!HushAlarms.scheduleTimerRestore(context, endMillis)) return
         settings.timerEndMillis = endMillis
+        settings.quietHoursTimerActive = fromQuietHours
         CountdownNotifier.showIfEnabled(context, endMillis)
     }
 
@@ -219,6 +275,7 @@ class HushManager(private val context: Context) {
             settings.timerEndMillis = 0L
             HushAlarms.cancelTimerRestore(context)
         }
+        settings.quietHoursTimerActive = false
         clearNotifications()
     }
 
@@ -228,10 +285,7 @@ class HushManager(private val context: Context) {
      * The tile is pushed through a direct in-process call:
      * [TileService.requestListeningState] is a documented no-op for a passive
      * tile (no META_DATA_ACTIVE_TILE), and the tile's own broadcast receiver
-     * is deaf to a hush while any Do Not Disturb mode runs — the ring write
-     * only flips the *internal* ringer mode, and RINGER_MODE_CHANGED_ACTION
-     * fires for the *external* one, which every zen pins at SILENT. Same
-     * process is guaranteed: every surface transition runs in it.
+     * is deaf to a hush while any Do Not Disturb mode runs.
      */
     fun refreshSurfaces() {
         ShhhWidget.requestRefresh(context)

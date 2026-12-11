@@ -405,17 +405,59 @@ class HushManagerTest {
     fun `isHeadphoneRestoreWanted needs both the option and a hushed phone`() {
         settings.headphonesAutoRestore = false
         ring = 3
+        media = 5
         assertFalse(manager.isHeadphoneRestoreWanted)
 
         ring = 0
+        media = 0
         assertFalse(manager.isHeadphoneRestoreWanted)
 
         settings.headphonesAutoRestore = true
         ring = 3
+        media = 5
         assertFalse(manager.isHeadphoneRestoreWanted)
 
         ring = 0
+        media = 0
         assertTrue(manager.isHeadphoneRestoreWanted)
+    }
+
+    @Test
+    fun `editing quiet hours end time mid-window updates the active timer`() {
+        settings.quietHoursEnabled = true
+        settings.quietStartMinutes = 22 * 60
+        settings.quietEndMinutes = 7 * 60
+        settings.quietDays = java.time.DayOfWeek.entries.toSet()
+
+        val inside = java.time.LocalDateTime.of(2026, 8, 27, 23, 0)
+        manager.onQuietHoursScheduleChanged(inside)
+        assertTrue(manager.isQuiet)
+        assertTrue(settings.quietHoursTimerActive)
+        val initialEnd = settings.timerEndMillis
+
+        // Move end time earlier from 07:00 to 06:00 while already hushed.
+        settings.quietEndMinutes = 6 * 60
+        manager.onQuietHoursScheduleChanged(inside)
+
+        assertTrue("timer end must move earlier", settings.timerEndMillis < initialEnd)
+    }
+
+    @Test
+    fun `failed hushForQuietWindow does not mark the window as already handled`() {
+        org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        settings.quietHoursEnabled = true
+        settings.quietStartMinutes = 22 * 60
+        settings.quietEndMinutes = 7 * 60
+        settings.quietDays = java.time.DayOfWeek.entries.toSet()
+
+        val inside = java.time.LocalDateTime.of(2026, 8, 27, 23, 0)
+        manager.hushForQuietWindow(inside)
+
+        assertFalse(manager.isQuiet)
+        assertTrue(
+            "failed attempt must remain eligible once permission is granted",
+            manager.isQuietWindowStartMissed(inside)
+        )
     }
 
     @Test

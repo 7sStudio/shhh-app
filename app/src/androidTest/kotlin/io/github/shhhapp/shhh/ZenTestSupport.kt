@@ -244,8 +244,13 @@ class DeviceAudio {
     /** Clears every persisted value a hush test can be influenced by. */
     fun resetShhhState(settings: ShhhSettings) {
         settings.lastKnownQuiet = false
+        settings.shhhSessionActive = false
+        settings.shhhMutedRing = false
+        settings.shhhMutedNotification = false
+        settings.quietHoursTimerActive = false
         settings.previousRingVolume = ShhhSettings.NO_SAVED_VOLUME
         settings.previousMediaVolume = ShhhSettings.NO_SAVED_VOLUME
+        settings.previousNotificationVolume = ShhhSettings.NO_SAVED_VOLUME
         settings.restoreMode = ShhhSettings.RestoreMode.PREVIOUS
         settings.timerEndMillis = 0L
     }

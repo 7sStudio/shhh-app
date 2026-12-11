@@ -109,11 +109,17 @@ class QuietModeIntegrationTest {
     }
 
     @Test
-    fun isQuiet_followsTheRingSliderMovedOutsideShhh() {
-        // isQuiet reads the same slider the volume keys and Settings move, so
-        // the toggle can never drift out of sync with the phone.
+    fun isQuiet_followsSlidersMovedOutsideShhh_andDoesNotTreatVibrateAloneAsHushed() {
+        // Putting ONLY the phone ringer to vibrate while media is still audible
+        // is NOT hushed — media would still blast. Hushing from there must mute
+        // media without turning the ringer back on when un-hushed.
         shell("cmd audio set-volume 2 0")
         waitFor("ring silenced from outside shhh") { device.ringVolume == 0 }
+        assertFalse("vibrate alone with loud media is not hushed", controller.isQuiet)
+
+        // Muting media too makes the phone truly hushed.
+        shell("cmd audio set-volume 3 0")
+        waitFor("media silenced from outside shhh") { device.mediaVolume == 0 }
         assertTrue(controller.isQuiet)
         assertTrue("the observed state is remembered too", settings.lastKnownQuiet)
 
@@ -121,6 +127,28 @@ class QuietModeIntegrationTest {
         waitFor("ring audible again from outside shhh") { device.ringVolume == 3 }
         assertFalse(controller.isQuiet)
         assertFalse(settings.lastKnownQuiet)
+    }
+
+    @Test
+    fun vibrateOnlyPhone_hushesMediaAndRestoresWithoutTurningRingerOn_onRealDevice() {
+        audioManager.setStreamVolume(AudioManager.STREAM_RING, 0, 0)
+        waitFor("ring on vibrate") { device.ringVolume == 0 }
+        assertTrue("media starts audible", device.mediaVolume > 0)
+        val initialMedia = device.mediaVolume
+
+        assertFalse(controller.isQuiet)
+
+        val hush = controller.toggle()
+        assertEquals(QuietModeController.Result.Success(quiet = true), hush)
+        assertEquals(0, device.ringVolume)
+        assertEquals(0, device.mediaVolume)
+        assertTrue(controller.isQuiet)
+
+        val unhush = controller.toggle()
+        assertEquals(QuietModeController.Result.Success(quiet = false), unhush)
+        assertEquals("ringer must stay on vibrate", 0, device.ringVolume)
+        assertEquals("media must return", initialMedia, device.mediaVolume)
+        assertFalse(controller.isQuiet)
     }
 
     // ---- Do Not Disturb ----

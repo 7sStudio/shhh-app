@@ -9,18 +9,22 @@ import android.os.SystemClock
  * Applies and reads the quiet-mode state. Pure audio logic — timers, alarms
  * and notifications are orchestrated one level up in [HushManager].
  *
- * Quiet ON  = ring volume 0 + media volume 0.
- * Quiet OFF = ring volume restored + media volume restored (previous level or
- *             a fixed percentage, per settings), each only while it is still
- *             at 0: a slider the user already raised is theirs.
+ * Quiet ON  = ring volume 0 + media volume 0 (+ unlinked notification volume 0
+ *             when the device separates ring and notification sliders).
+ *             If the phone is ALREADY on vibrate/silent (ring == 0) when
+ *             hushed, Shhh mutes media (and unlinked notifications) without
+ *             claiming ownership of the ring slider — so un-hushing brings
+ *             media back without ambushing the user by turning their ringer on.
+ * Quiet OFF = restores whichever streams Shhh silenced (previous level or a
+ *             fixed percentage for media, per settings), each only while it is
+ *             still at 0: a slider the user already raised is theirs.
  *
  * Shhh moves volume sliders and nothing else. It deliberately never calls
  * [AudioManager.setRingerMode]: that is AOSP's *external* ringer path, wired
  * straight into ZenModeHelper.onSetRingerModeExternal, where a NORMAL or
  * VIBRATE target ends whatever Do Not Disturb / Bedtime / driving mode the
  * user has running, and a SILENT target starts one. Stream-volume writes take
- * the *internal* path instead, which leaves zen untouched in both directions
- * (verified on Android 17 / Pixel: ring volume 0 and back, zen stayed on).
+ * the *internal* path instead, which leaves zen untouched in both directions.
  *
  * Consequence, and the intended behaviour: while a Do Not Disturb mode is
  * active, DND wins. Un-hushing restores the sliders but the phone stays as
@@ -67,27 +71,10 @@ class QuietModeController(
         get() = hasDndAccess || !isDndActive || zenOwnsRingVolume
 
     /**
-     * True under the zen modes that take the ring stream over completely.
-     *
-     * Measured on Android 17 / Pixel. A priority-filter zen (plain Do Not
-     * Disturb, Bedtime) only masks the legacy *external* ringer mode to
-     * SILENT: the internal mode and the ring volume stay real, so shhh can
-     * read and write them normally. "Alarms only" and "Total silence" instead
-     * pin the *internal* ringer mode to SILENT and drive the ring volume to 0.
-     *
-     * Under those two the slider is untouchable in both directions:
-     *  - reading it always yields 0, so it cannot say whether shhh is on;
-     *  - writing it makes AudioService recompute the internal ringer mode
-     *    (0 -> VIBRATE, >0 -> NORMAL) and hand that to
-     *    ZenModeHelper.onSetRingerModeInternal, which ends the zen the moment
-     *    the internal mode leaves SILENT. That kills the user's mode just as
-     *    surely as the setRingerMode call this class was written to avoid, and
-     *    it snoozes automatic rules such as Bedtime for the rest of their run.
-     *
-     * So under these two filters shhh leaves the ring alone entirely — the zen
-     * already silences it more deeply than a hush would — mutes media only,
-     * and trusts the remembered state. The platform hands the user's own ring
-     * volume back untouched when the zen ends.
+     * True under the zen modes that take the ring stream over completely
+     * ("Alarms only" and "Total silence"). Under those two filters shhh leaves
+     * the ring alone entirely — writing it would end the user's zen mode —
+     * mutes media only, and trusts the remembered state.
      */
     private val zenOwnsRingVolume: Boolean
         get() = when (notificationManager.currentInterruptionFilter) {
@@ -97,19 +84,41 @@ class QuietModeController(
         }
 
     /**
-     * True when the ring volume is at zero — the same slider shhh writes, so
-     * the toggle can never drift out of sync with the volume keys or system
-     * settings. Under a zen that owns the ring (see [zenOwnsRingVolume]) this
-     * falls back to the last state observed while the slider was readable.
-     * Everywhere else the remembered value is kept in sync on every read.
+     * True when the phone is actually hushed:
+     *  - Under a ring-masking zen (Alarms only / Total silence), falls back to
+     *    the last known state because the ring slider always reads 0.
+     *  - During an active Shhh session that muted the ringer: true while ring
+     *    stays at 0 (connecting headphones or raising media keeps the hush and
+     *    timer alive until the ringer is raised or Shhh un-hushes).
+     *  - During an active Shhh session started on an already-vibrate phone
+     *    (media-only hush): true while media stays at 0.
+     *  - With no active Shhh session: true only when BOTH ring AND media are 0,
+     *    so a phone that is simply on vibrate with loud media is NOT falsely
+     *    reported as hushed.
      */
     val isQuiet: Boolean
         get() {
             if (zenOwnsRingVolume) return settings.lastKnownQuiet
-            val quiet = audioManager.getStreamVolume(AudioManager.STREAM_RING) == 0
+            val ringMuted = audioManager.getStreamVolume(AudioManager.STREAM_RING) == 0
+            val mediaMuted = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) == 0
+            val quiet = if (settings.shhhSessionActive) {
+                if (settings.shhhMutedRing) ringMuted else mediaMuted
+            } else {
+                ringMuted && mediaMuted
+            }
             if (settings.lastKnownQuiet != quiet) settings.lastKnownQuiet = quiet
             return quiet
         }
+
+    /**
+     * Clears Shhh's active session markers when the phone is observed audible
+     * outside Shhh (e.g., user raised volume via hardware keys).
+     */
+    fun clearSession() {
+        settings.shhhSessionActive = false
+        settings.shhhMutedRing = false
+        settings.shhhMutedNotification = false
+    }
 
     sealed interface Result {
         /** Toggle applied; [quiet] is the new state. */
@@ -125,34 +134,59 @@ class QuietModeController(
          * [HushManager], which owns the timer; this class never produces it.
          */
         data object NeedsExactAlarmAccess : Result
+
+        /** The OS silently ignored the volume write (e.g., background hardening). */
+        data object Blocked : Result
     }
 
     /** Flips quiet mode based on the phone's actual current state. */
     fun toggle(): Result = if (isQuiet) restoreSound() else goQuiet()
 
     /**
-     * The ring volume moves FIRST and its outcome alone decides the result,
-     * because the ring volume is what [isQuiet] reads. If it is refused
-     * nothing has changed yet, so [Result.NeedsDndAccess] is honest; if it
-     * succeeds the transition really happened, and a media-volume write
-     * refused afterwards must not turn that into a reported failure — callers
-     * treat failure as "nothing to clean up" and would strand the timer and
-     * the tile/widget out of sync.
+     * Silences ring (when audible), unlinked notification volume (when audible),
+     * and media volume.
      *
-     * No up-front permission check: the write is simply attempted, so the
-     * common case (no zen running) needs no Do Not Disturb access at all.
+     * When the phone is already on vibrate/silent (`ring == 0`), Shhh leaves
+     * the ring slider alone, remembers `shhhMutedRing = false`, and focuses on
+     * muting media (and unlinked notifications). If the OS silently ignores the
+     * primary stream write (never settles to 0), returns [Result.Blocked] rather
+     * than falsely reporting success.
      */
     fun goQuiet(): Result = try {
         val ring = audioManager.getStreamVolume(AudioManager.STREAM_RING)
-        applyRingVolume(0)
-        // Persisted only after the write went through, so a refused hush
-        // really does leave every stored value alone.
-        if (ring > 0) settings.previousRingVolume = ring
-
         val media = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-        if (media > 0) settings.previousMediaVolume = media
-        setMediaVolumeBestEffort(0)
+        val mutedRing: Boolean
 
+        if (zenOwnsRingVolume) {
+            mutedRing = false
+            if (media > 0) settings.previousMediaVolume = media
+            setStreamBestEffort(AudioManager.STREAM_MUSIC, 0)
+        } else if (ring > 0) {
+            if (!applyStreamVolume(AudioManager.STREAM_RING, 0)) {
+                return Result.Blocked
+            }
+            settings.previousRingVolume = ring
+            mutedRing = true
+
+            muteUnlinkedNotificationBestEffort()
+
+            if (media > 0) settings.previousMediaVolume = media
+            setStreamBestEffort(AudioManager.STREAM_MUSIC, 0)
+        } else {
+            // Phone is already on vibrate/silent: mute media (and unlinked
+            // notifications) without taking ownership of the ring slider.
+            mutedRing = false
+            if (media > 0) {
+                if (!applyStreamVolume(AudioManager.STREAM_MUSIC, 0)) {
+                    return Result.Blocked
+                }
+                settings.previousMediaVolume = media
+            }
+            muteUnlinkedNotificationBestEffort()
+        }
+
+        settings.shhhSessionActive = true
+        settings.shhhMutedRing = mutedRing
         settings.lastKnownQuiet = true
         Result.Success(quiet = true)
     } catch (_: SecurityException) {
@@ -160,23 +194,45 @@ class QuietModeController(
     }
 
     /**
-     * Mirror of [goQuiet]: ring volume first, media volume best-effort after it.
+     * Restores the streams Shhh silenced, never overwriting a slider the user
+     * has already raised above 0.
      *
-     * A restore never overwrites a slider that is already audible: each one is
-     * written only while it reads 0. Un-hushing a phone the user already made
-     * loud again (by hand, from the volume panel) must leave their levels
-     * alone, and the gate is per slider rather than on [isQuiet] so that a
-     * user who raised only the ring still gets the media back. Under a zen
-     * that owns the ring the ring reads 0, and [applyRingVolume] still
-     * declines the write.
+     * When Shhh hushed a phone that was already on vibrate (`shhhSessionActive`
+     * with `!shhhMutedRing`), the ring slider is intentionally left at 0 so
+     * un-hushing brings media back without turning the ringer on unexpectedly.
+     * When no Shhh session was active (user muted everything manually outside
+     * Shhh and tapped Unhush), both ring and media are restored.
      */
     fun restoreSound(): Result = try {
-        if (audioManager.getStreamVolume(AudioManager.STREAM_RING) == 0) {
-            applyRingVolume(restoreTargetRingVolume())
+        val shouldRestoreRing = !settings.shhhSessionActive || settings.shhhMutedRing
+
+        if (shouldRestoreRing &&
+            !zenOwnsRingVolume &&
+            audioManager.getStreamVolume(AudioManager.STREAM_RING) == 0
+        ) {
+            applyStreamVolume(AudioManager.STREAM_RING, restoreTargetRingVolume())
         }
+
+        if (settings.shhhMutedNotification &&
+            !zenOwnsRingVolume &&
+            audioManager.getStreamVolume(AudioManager.STREAM_NOTIFICATION) == 0
+        ) {
+            setStreamBestEffort(
+                AudioManager.STREAM_NOTIFICATION,
+                restoreTargetNotificationVolume()
+            )
+        }
+
         if (audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) {
-            setMediaVolumeBestEffort(restoreTargetVolume())
+            val targetMedia = restoreTargetVolume()
+            if (!shouldRestoreRing && !zenOwnsRingVolume) {
+                applyStreamVolume(AudioManager.STREAM_MUSIC, targetMedia)
+            } else {
+                setStreamBestEffort(AudioManager.STREAM_MUSIC, targetMedia)
+            }
         }
+
+        clearSession()
         settings.lastKnownQuiet = false
         Result.Success(quiet = false)
     } catch (_: SecurityException) {
@@ -184,39 +240,50 @@ class QuietModeController(
     }
 
     /**
-     * Writes the ring volume, then waits (bounded) until AudioService reflects
-     * it. The write is applied asynchronously by the system; callers refresh
-     * the tile/widget immediately after this returns, and without the wait
-     * those surfaces sometimes recompose against the old value and freeze on a
-     * stale state until their next scheduled update.
-     *
-     * Skipped entirely when [zenOwnsRingVolume]: there the write would end the
-     * user's zen mode, and the ring is already silenced more deeply than a
-     * hush would make it.
+     * On Android 14+ devices with unlinked Ring and Notification sliders,
+     * setting STREAM_RING to 0 leaves STREAM_NOTIFICATION audible. Mute it
+     * best-effort and remember the level so [restoreSound] brings it back.
+     * When sliders are linked, STREAM_NOTIFICATION is already 0 here so this
+     * is a no-op.
      */
-    private fun applyRingVolume(target: Int) {
-        // Never write while the zen owns the ring: the write would end it.
-        if (zenOwnsRingVolume) return
-        audioManager.setStreamVolume(AudioManager.STREAM_RING, target, 0)
-        val deadline = SystemClock.uptimeMillis() + VOLUME_SETTLE_TIMEOUT_MS
-        while (audioManager.getStreamVolume(AudioManager.STREAM_RING) != target &&
-            SystemClock.uptimeMillis() < deadline
-        ) {
-            SystemClock.sleep(VOLUME_SETTLE_POLL_MS)
+    private fun muteUnlinkedNotificationBestEffort() {
+        val notif = audioManager.getStreamVolume(AudioManager.STREAM_NOTIFICATION)
+        if (notif > 0) {
+            settings.previousNotificationVolume = notif
+            settings.shhhMutedNotification = true
+            setStreamBestEffort(AudioManager.STREAM_NOTIFICATION, 0)
+        } else {
+            settings.shhhMutedNotification = false
         }
     }
 
     /**
-     * Media volume is a nice-to-have next to the ring volume: Android can
-     * refuse it on its own (Total silence drops media writes outright,
-     * background audio hardening) and that must not invalidate a ring
-     * transition that already went through.
+     * Writes [target] to [stream], then waits (bounded) until AudioService
+     * reflects it. Returns true if the stream settled on [target], false if
+     * the deadline elapsed without matching.
      */
-    private fun setMediaVolumeBestEffort(target: Int) {
+    private fun applyStreamVolume(stream: Int, target: Int): Boolean {
+        audioManager.setStreamVolume(stream, target, 0)
+        val deadline = SystemClock.uptimeMillis() + VOLUME_SETTLE_TIMEOUT_MS
+        while (audioManager.getStreamVolume(stream) != target &&
+            SystemClock.uptimeMillis() < deadline
+        ) {
+            SystemClock.sleep(VOLUME_SETTLE_POLL_MS)
+        }
+        return audioManager.getStreamVolume(stream) == target
+    }
+
+    /**
+     * Best-effort write for secondary streams (media after ring, or unlinked
+     * notification): Android can refuse them on their own (Total silence drops
+     * media writes outright) and that must not invalidate a primary transition
+     * that already went through.
+     */
+    private fun setStreamBestEffort(stream: Int, target: Int) {
         try {
-            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+            audioManager.setStreamVolume(stream, target, 0)
         } catch (_: SecurityException) {
-            // Ring volume already moved; nothing to undo.
+            // Primary stream already moved; nothing to undo.
         }
     }
 
@@ -236,9 +303,9 @@ class QuietModeController(
     }
 
     private companion object {
-        // A stream-volume write settles in a few polls; the ceiling only
-        // exists so a refused or masked write can never block a caller.
-        const val VOLUME_SETTLE_TIMEOUT_MS = 500L
+        // A stream-volume write settles in 1-3 polls on real devices; this
+        // ceiling keeps any refused/masked write tightly bounded.
+        const val VOLUME_SETTLE_TIMEOUT_MS = 250L
         const val VOLUME_SETTLE_POLL_MS = 10L
     }
 
@@ -246,6 +313,12 @@ class QuietModeController(
     private fun restoreTargetRingVolume(): Int {
         val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_RING)
         val saved = settings.previousRingVolume
+        return if (saved in 1..max) saved else (max / 2).coerceAtLeast(1)
+    }
+
+    private fun restoreTargetNotificationVolume(): Int {
+        val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_NOTIFICATION)
+        val saved = settings.previousNotificationVolume
         return if (saved in 1..max) saved else (max / 2).coerceAtLeast(1)
     }
 
