@@ -90,8 +90,12 @@ fun HomeScreen(
     onRequestExactAlarmAccess: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
-    var showExactAlarmDialog by remember { mutableStateOf(false) }
-    var showUntilPicker by remember { mutableStateOf(false) }
+    var showExactAlarmDialog by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableStateOf(false)
+    }
+    var showUntilPicker by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableStateOf(false)
+    }
 
     Scaffold { innerPadding ->
         Column(

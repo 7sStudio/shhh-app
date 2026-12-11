@@ -280,4 +280,25 @@ class ShhhWidgetTest {
         }
         assertTrue("refresh crashed: ${failures.firstOrNull()}", failures.isEmpty())
     }
+
+    @Test
+    fun `a hushed widget with an active timer displays the return time`() =
+        runGlanceAppWidgetUnitTest {
+            val endMillis = System.currentTimeMillis() + 30 * 60_000L
+            val expected = io.github.shhhapp.shhh.core.TimeFormat.epochMillis(context, endMillis)
+            provideComposable {
+                CompositionLocalProvider(LocalContext provides context) {
+                    WidgetContent(
+                        quiet = true,
+                        canChangeSound = true,
+                        transparent = false,
+                        wallpaperPrefersDarkText = null,
+                        timerEndMillis = endMillis
+                    )
+                }
+            }
+
+            onNode(hasTextEqualTo(expected)).assertExists()
+            onNode(hasImageResource(R.drawable.ic_vibration)).assertExists()
+        }
 }

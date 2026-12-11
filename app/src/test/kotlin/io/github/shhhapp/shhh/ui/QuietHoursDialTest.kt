@@ -309,6 +309,52 @@ class QuietHoursDialTest {
         assertEquals(2, finished)
     }
 
+    @Test
+    fun `dragging inside the center does not accidentally jump a handle`() {
+        setDial(23 * 60, 7 * 60)
+
+        composeTestRule.onNodeWithTag(DIAL).performTouchInput {
+            down(center)
+            moveTo(center + Offset(10f, 10f))
+            up()
+        }
+        composeTestRule.waitForIdle()
+
+        assertTrue("center drag must be ignored", changes.isEmpty())
+        assertEquals(0, finished)
+    }
+
+    @Test
+    fun `rtl layout keeps clock handles geometrically aligned with the clockwise arc`() {
+        // 6:00 AM sits on the right side (+x) of the clockwise dial; 6:00 PM on the left (-x).
+        composeTestRule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalLayoutDirection provides
+                    androidx.compose.ui.unit.LayoutDirection.Rtl
+            ) {
+                QuietHoursDial(
+                    startMinutes = 18 * 60,
+                    endMinutes = 6 * 60,
+                    onChange = { _, _ -> },
+                    onChangeFinished = {},
+                    onStartClick = {},
+                    onEndClick = {},
+                    modifier = Modifier.testTag(DIAL)
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        val startBounds = composeTestRule.onNodeWithContentDescription("Starts")
+            .fetchSemanticsNode().boundsInRoot
+        val endBounds = composeTestRule.onNodeWithContentDescription("Ends")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "6 AM (Ends) handle must stay to the right of 6 PM (Starts) even in RTL",
+            endBounds.center.x > startBounds.center.x
+        )
+    }
+
     private companion object {
         const val DIAL = "dial_under_test"
         const val TICKER = "ticker"

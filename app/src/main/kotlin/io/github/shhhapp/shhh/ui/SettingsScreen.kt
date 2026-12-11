@@ -9,8 +9,11 @@ import android.content.Intent
 import android.graphics.drawable.Icon
 import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,15 +21,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon as M3Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +42,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -44,12 +50,17 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -63,11 +74,12 @@ import io.github.shhhapp.shhh.update.ReleaseInfo
 import io.github.shhhapp.shhh.update.UpdateChecker
 import io.github.shhhapp.shhh.widget.ShhhTransparentWidgetReceiver
 import io.github.shhhapp.shhh.widget.ShhhWidgetReceiver
-import java.time.DayOfWeek
 import java.time.format.TextStyle
+import java.time.temporal.WeekFields
 import java.util.Locale
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     settings: ShhhSettings,
@@ -78,9 +90,13 @@ fun SettingsScreen(
     onRequestNotificationPermission: () -> Unit,
     onRequestBluetoothPermission: () -> Unit,
     onRequestExactAlarmAccess: () -> Unit,
+    onRequestHeadphonesPermissions: () -> Unit = {
+        onRequestBluetoothPermission()
+        onRequestNotificationPermission()
+    },
     updateChecker: UpdateChecker = remember { UpdateChecker() }
 ) {
-    var showExactAlarmDialog by remember { mutableStateOf(false) }
+    var showExactAlarmDialog by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     // Observable locale read: recomposes when the user changes language.
     val chipLocale: Locale =
@@ -96,9 +112,9 @@ fun SettingsScreen(
     var headphones by remember { mutableStateOf(settings.headphonesAutoRestore) }
     var autoUpdate by remember { mutableStateOf(settings.autoUpdateCheckEnabled) }
 
-    var showStartPicker by remember { mutableStateOf(false) }
-    var showEndPicker by remember { mutableStateOf(false) }
-    var showAutomationSheet by remember { mutableStateOf(false) }
+    var showStartPicker by rememberSaveable { mutableStateOf(false) }
+    var showEndPicker by rememberSaveable { mutableStateOf(false) }
+    var showAutomationSheet by rememberSaveable { mutableStateOf(false) }
 
     val updateScope = rememberCoroutineScope()
     var checkState by remember { mutableStateOf(UpdateCheckState.IDLE) }
@@ -127,7 +143,26 @@ fun SettingsScreen(
         }
     }
 
-    Scaffold { innerPadding ->
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = stringResource(R.string.settings_title),
+                        fontWeight = FontWeight.SemiBold
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        M3Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.settings_back)
+                        )
+                    }
+                }
+            )
+        }
+    ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -135,22 +170,6 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
         ) {
-            Spacer(Modifier.height(4.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    M3Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.settings_back)
-                    )
-                }
-                Text(
-                    text = stringResource(R.string.settings_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-
             // ---- Hush behavior ----
             SectionHeader(stringResource(R.string.settings_behavior_header))
             SettingsGroup {
@@ -245,32 +264,64 @@ fun SettingsScreen(
                             onEndClick = { showEndPicker = true },
                             modifier = Modifier.padding(vertical = 16.dp).testTag("quiet_dial")
                         )
+                        val orderedDays = remember(chipLocale) {
+                            val first = WeekFields.of(chipLocale).firstDayOfWeek
+                            List(7) { offset -> first.plus(offset.toLong()) }
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly
                         ) {
-                            DayOfWeek.entries.forEach { day ->
-                                FilterChip(
-                                    selected = day in quietDays,
-                                    onClick = {
-                                        quietDays = if (day in quietDays) {
-                                            quietDays - day
-                                        } else {
-                                            quietDays + day
-                                        }
-                                        settings.quietDays = quietDays
-                                        onQuietHoursChanged()
-                                    },
-                                    label = {
-                                        Text(
-                                            day.getDisplayName(TextStyle.NARROW, chipLocale),
-                                            maxLines = 1
+                            orderedDays.forEach { day ->
+                                val selected = day in quietDays
+                                val fullName = day.getDisplayName(TextStyle.FULL, chipLocale)
+                                val shortLabel = day.getDisplayName(TextStyle.NARROW, chipLocale)
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (selected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.surface
+                                            }
                                         )
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
+                                        .then(
+                                            if (selected) Modifier else Modifier.border(
+                                                width = 1.dp,
+                                                color = MaterialTheme.colorScheme.outlineVariant,
+                                                shape = CircleShape
+                                            )
+                                        )
+                                        .semantics { contentDescription = fullName }
+                                        .toggleable(
+                                            value = selected,
+                                            role = Role.Checkbox
+                                        ) {
+                                            quietDays = if (selected) {
+                                                quietDays - day
+                                            } else {
+                                                quietDays + day
+                                            }
+                                            settings.quietDays = quietDays
+                                            onQuietHoursChanged()
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = shortLabel,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.onPrimary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                     }
@@ -302,10 +353,7 @@ fun SettingsScreen(
                 ) { checked ->
                     headphones = checked
                     settings.headphonesAutoRestore = checked
-                    if (checked) {
-                        onRequestBluetoothPermission()
-                        onRequestNotificationPermission()
-                    }
+                    if (checked) onRequestHeadphonesPermissions()
                     onSettingChanged()
                 }
             }
@@ -348,24 +396,21 @@ fun SettingsScreen(
                     onSettingChanged()
                 }
                 GroupDivider()
-                // if-chain, not an exhaustive when: a when-expression would
-                // compile in a dead NoWhenBranchMatched throw the coverage
-                // gate counts as a missed line.
                 ClickRow(
                     title = stringResource(R.string.settings_check_update_title),
-                    hint = if (checkState == UpdateCheckState.CHECKING) {
-                        stringResource(R.string.settings_check_update_checking)
-                    } else if (checkState == UpdateCheckState.NONE) {
-                        stringResource(R.string.settings_check_update_none)
-                    } else if (checkState == UpdateCheckState.ERROR) {
-                        stringResource(R.string.settings_check_update_error)
-                    } else if (checkState == UpdateCheckState.AVAILABLE) {
-                        stringResource(
+                    hint = when (checkState) {
+                        UpdateCheckState.IDLE ->
+                            stringResource(R.string.settings_check_update_idle)
+                        UpdateCheckState.CHECKING ->
+                            stringResource(R.string.settings_check_update_checking)
+                        UpdateCheckState.NONE ->
+                            stringResource(R.string.settings_check_update_none)
+                        UpdateCheckState.ERROR ->
+                            stringResource(R.string.settings_check_update_error)
+                        UpdateCheckState.AVAILABLE -> stringResource(
                             R.string.settings_check_update_available,
                             availableRelease?.versionName.orEmpty()
                         )
-                    } else {
-                        stringResource(R.string.settings_check_update_idle)
                     }
                 ) { checkForUpdates() }
             }
@@ -383,18 +428,20 @@ fun SettingsScreen(
                     title = stringResource(R.string.settings_source_title),
                     hint = stringResource(R.string.settings_source_hint)
                 ) {
-                    context.startActivity(
-                        Intent(Intent.ACTION_VIEW, SOURCE_URL.toUri())
-                    )
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, SOURCE_URL.toUri()))
+                    }
                 }
                 GroupDivider()
                 ClickRow(
                     title = stringResource(R.string.settings_troubleshooting_title),
                     hint = stringResource(R.string.settings_troubleshooting_hint)
                 ) {
-                    context.startActivity(
-                        Intent(Intent.ACTION_VIEW, TROUBLESHOOTING_URL.toUri())
-                    )
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, TROUBLESHOOTING_URL.toUri())
+                        )
+                    }
                 }
                 GroupDivider()
                 val contactSubject = stringResource(

@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -43,6 +44,10 @@ import io.github.shhhapp.shhh.ui.theme.ShhhTheme
 import io.github.shhhapp.shhh.update.CheckResult
 import io.github.shhhapp.shhh.update.ReleaseInfo
 import io.github.shhhapp.shhh.update.UpdateChecker
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
 
@@ -62,7 +67,10 @@ class MainActivity : ComponentActivity() {
             ?: intent.asksToExplainExactAlarms()
         setContent {
             ShhhTheme {
-                ShhhApp(explainExactAlarms = explainExactAlarms)
+                ShhhApp(
+                    explainExactAlarms = explainExactAlarms,
+                    audioDispatcher = Dispatchers.Default
+                )
             }
         }
     }
@@ -100,11 +108,13 @@ private enum class Screen { HOME, SETTINGS }
 @Composable
 fun ShhhApp(
     updateChecker: UpdateChecker = remember { UpdateChecker() },
-    explainExactAlarms: MutableState<Boolean> = remember { mutableStateOf(false) }
+    explainExactAlarms: MutableState<Boolean> = remember { mutableStateOf(false) },
+    audioDispatcher: CoroutineDispatcher = Dispatchers.Unconfined
 ) {
     val context = LocalContext.current
     val manager = remember { HushManager(context) }
     val settings = remember { ShhhSettings(context) }
+    val audioScope = rememberCoroutineScope()
 
     var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
     var quiet by remember { mutableStateOf(manager.isQuiet) }
@@ -133,6 +143,19 @@ fun ShhhApp(
     fun observe() {
         manager.retireStaleHush()
         refresh()
+    }
+
+    // Runs audio transitions off the main thread in production so bounded
+    // settle waits never stall Compose spring animations.
+    fun runAudioAction(
+        onResult: (QuietModeController.Result) -> Unit = {},
+        block: () -> QuietModeController.Result
+    ) {
+        audioScope.launch {
+            val result = withContext(audioDispatcher) { block() }
+            onResult(result)
+            refresh()
+        }
     }
 
     // Refresh when returning from Settings (permission grant) or recents.
@@ -183,26 +206,16 @@ fun ShhhApp(
         onDispose { context.unregisterReceiver(receiver) }
     }
 
-    val notificationPermission = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { }
-    val bluetoothPermission = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
+    val permissionsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
     ) { }
 
-    fun ensureNotificationPermission() {
-        if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    fun ensurePermissions(vararg permissions: String) {
+        val missing = permissions.filter {
+            context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
         }
-    }
-
-    fun ensureBluetoothPermission() {
-        if (context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
+        if (missing.isNotEmpty()) {
+            permissionsLauncher.launch(missing.toTypedArray())
         }
     }
 
@@ -241,41 +254,37 @@ fun ShhhApp(
                 settings = settings,
                 settingsRevision = settingsRevision,
                 onToggle = {
-                    // No need to record the refusal: refresh() re-reads both
-                    // flags from the manager, and a NeedsDndAccess result means
-                    // the grant is missing under an active zen — exactly the
-                    // state that re-read reports anyway.
-                    manager.toggle()
-                    refresh()
+                    runAudioAction { manager.toggle() }
                 },
                 onHushFor = { minutes ->
-                    ensureNotificationPermission()
-                    // The chips check the grant first; this catches it
-                    // vanishing between that check and the hush.
-                    if (manager.hush(durationMinutes = minutes) ==
-                        QuietModeController.Result.NeedsExactAlarmAccess
-                    ) {
-                        explainExactAlarms.value = true
-                    }
-                    refresh()
+                    ensurePermissions(Manifest.permission.POST_NOTIFICATIONS)
+                    runAudioAction(
+                        onResult = { result ->
+                            if (result == QuietModeController.Result.NeedsExactAlarmAccess) {
+                                explainExactAlarms.value = true
+                            }
+                        }
+                    ) { manager.hush(durationMinutes = minutes) }
                 },
                 onHushUntil = { minutesOfDay ->
-                    ensureNotificationPermission()
-                    if (manager.hushUntilTimeOfDay(minutesOfDay) ==
-                        QuietModeController.Result.NeedsExactAlarmAccess
-                    ) {
-                        explainExactAlarms.value = true
-                    }
-                    refresh()
+                    ensurePermissions(Manifest.permission.POST_NOTIFICATIONS)
+                    runAudioAction(
+                        onResult = { result ->
+                            if (result == QuietModeController.Result.NeedsExactAlarmAccess) {
+                                explainExactAlarms.value = true
+                            }
+                        }
+                    ) { manager.hushUntilTimeOfDay(minutesOfDay) }
                 },
                 onEndTimer = {
-                    manager.unhush()
-                    refresh()
+                    runAudioAction { manager.unhush() }
                 },
                 onQuietHoursToggled = { enabled ->
                     settings.quietHoursEnabled = enabled
-                    manager.onQuietHoursScheduleChanged()
-                    refresh()
+                    audioScope.launch {
+                        withContext(audioDispatcher) { manager.onQuietHoursScheduleChanged() }
+                        refresh()
+                    }
                 },
                 onRequestExactAlarmAccess = { requestExactAlarmAccess() },
                 onOpenSettings = { screen = Screen.SETTINGS }
@@ -286,12 +295,24 @@ fun ShhhApp(
                 canScheduleExact = canScheduleExact,
                 onBack = { screen = Screen.HOME },
                 onQuietHoursChanged = {
-                    manager.onQuietHoursScheduleChanged()
-                    refresh()
+                    audioScope.launch {
+                        withContext(audioDispatcher) { manager.onQuietHoursScheduleChanged() }
+                        refresh()
+                    }
                 },
                 onSettingChanged = { settingsRevision++ },
-                onRequestNotificationPermission = { ensureNotificationPermission() },
-                onRequestBluetoothPermission = { ensureBluetoothPermission() },
+                onRequestNotificationPermission = {
+                    ensurePermissions(Manifest.permission.POST_NOTIFICATIONS)
+                },
+                onRequestBluetoothPermission = {
+                    ensurePermissions(Manifest.permission.BLUETOOTH_CONNECT)
+                },
+                onRequestHeadphonesPermissions = {
+                    ensurePermissions(
+                        Manifest.permission.BLUETOOTH_CONNECT,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    )
+                },
                 onRequestExactAlarmAccess = { requestExactAlarmAccess() },
                 updateChecker = updateChecker
             )

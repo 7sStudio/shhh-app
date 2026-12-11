@@ -73,6 +73,10 @@ class MainActivityLaunchTest {
         composeTestRule
             .onNodeWithContentDescription(context.getString(R.string.tile_content_description))
             .performClick()
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            audioManager.getStreamVolume(AudioManager.STREAM_RING) == 0 &&
+                audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) == 0
+        }
         composeTestRule.waitForIdle()
 
         assertEquals(0, audioManager.getStreamVolume(AudioManager.STREAM_RING))
