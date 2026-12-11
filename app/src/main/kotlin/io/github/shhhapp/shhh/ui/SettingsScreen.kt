@@ -90,6 +90,8 @@ import io.github.shhhapp.shhh.R
 import io.github.shhhapp.shhh.ToggleActivity
 import io.github.shhhapp.shhh.core.ShhhSettings
 import io.github.shhhapp.shhh.tile.ShhhTileService
+import io.github.shhhapp.shhh.ui.theme.expressiveCanvasColor
+import io.github.shhhapp.shhh.ui.theme.expressiveCardColor
 import io.github.shhhapp.shhh.update.CheckResult
 import io.github.shhhapp.shhh.update.ReleaseInfo
 import io.github.shhhapp.shhh.update.UpdateChecker
@@ -166,10 +168,12 @@ fun SettingsScreen(
     }
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val canvasColor = expressiveCanvasColor()
+    val cardColor = expressiveCardColor()
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = canvasColor,
         topBar = {
             MediumFlexibleTopAppBar(
                 title = {
@@ -194,8 +198,8 @@ fun SettingsScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+                    containerColor = canvasColor,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                 ),
                 scrollBehavior = scrollBehavior
             )
@@ -212,7 +216,7 @@ fun SettingsScreen(
             SectionHeader(stringResource(R.string.settings_behavior_header))
             Surface(
                 shape = ListItemDefaults.segmentedShapes(index = 0, count = 1).shape,
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                color = cardColor,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) {
@@ -309,7 +313,7 @@ fun SettingsScreen(
                 ) {
                     Surface(
                         shape = ListItemDefaults.segmentedShapes(index = 1, count = 2).shape,
-                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        color = cardColor,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -702,7 +706,7 @@ private fun SegmentedSwitchRow(
         onClick = { onCheckedChange(!checked) },
         shapes = ListItemDefaults.segmentedShapes(index = index, count = count),
         colors = ListItemDefaults.segmentedColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+            containerColor = expressiveCardColor()
         ),
         leadingContent = leadingIcon,
         supportingContent = hint?.let { { Text(it) } },
@@ -730,7 +734,7 @@ private fun SegmentedClickRow(
         onClick = onClick,
         shapes = ListItemDefaults.segmentedShapes(index = index, count = count),
         colors = ListItemDefaults.segmentedColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+            containerColor = expressiveCardColor()
         ),
         leadingContent = leadingIcon,
         supportingContent = hint?.let { { Text(it) } },
@@ -758,7 +762,7 @@ private fun SegmentedInfoRow(
     SegmentedListItem(
         shapes = ListItemDefaults.segmentedShapes(index = index, count = count),
         colors = ListItemDefaults.segmentedColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+            containerColor = expressiveCardColor()
         ),
         leadingContent = leadingIcon,
         supportingContent = hint?.let { { Text(it) } }

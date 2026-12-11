@@ -99,6 +99,8 @@ import androidx.graphics.shapes.Morph
 import io.github.shhhapp.shhh.R
 import io.github.shhhapp.shhh.core.ShhhSettings
 import io.github.shhhapp.shhh.core.TimeFormat
+import io.github.shhhapp.shhh.ui.theme.expressiveCanvasColor
+import io.github.shhhapp.shhh.ui.theme.expressiveCardColor
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -124,7 +126,7 @@ fun HomeScreen(
     var showExactAlarmDialog by rememberSaveable { mutableStateOf(false) }
     var showUntilPicker by rememberSaveable { mutableStateOf(false) }
 
-    val canvasColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val canvasColor = expressiveCanvasColor()
 
     Scaffold(
         containerColor = canvasColor,
@@ -631,7 +633,7 @@ private fun TimerChips(enabled: Boolean, onHushFor: (Long) -> Unit, onPickUntil:
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest
+        color = expressiveCardColor()
     ) {
         Column(Modifier.padding(16.dp)) {
             Text(
@@ -717,7 +719,7 @@ private fun QuietHoursCard(
     val containerColor = when {
         stalled -> MaterialTheme.colorScheme.errorContainer
         enabled -> MaterialTheme.colorScheme.secondaryContainer
-        else -> MaterialTheme.colorScheme.surfaceContainerLowest
+        else -> expressiveCardColor()
     }
     val iconContainer = when {
         stalled -> MaterialTheme.colorScheme.error
