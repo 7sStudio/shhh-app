@@ -33,18 +33,18 @@ Ever leave your phone on vibrate so calls won't ring, then open an app at work o
 
 ## Features
 
-- **One-tap hush** from three surfaces: a **Quick Settings tile**, a **home screen widget** (classic card or a transparent style that colors itself for your wallpaper, with return time shown during timed hushes), or the app — ringer, unlinked notification channel, and media volume to zero.
-- **Works even when you're already on vibrate** — if your phone is already silenced for calls (`STREAM_RING == 0`) while media is loud, Shhh still recognizes that media can blast, mutes media on tap, and later restores *only* media without unexpectedly turning your ringer back on.
+- **One-tap hush** from three surfaces: a **Quick Settings tile**, a **home screen widget** (classic card or a transparent style that colors itself for your wallpaper, with return time shown during timed hushes), or the app — ringer, unlinked notification channel, and media volume to zero, with live **Ring**, **Media**, and **Alarms on** stream status badges.
+- **Works even when you're already on vibrate** — if your phone is already silenced for calls (`STREAM_RING == 0`) while media is loud, Shhh calls it out (*"Vibrate on · media still loud"*), mutes media on tap, and later restores *only* media without unexpectedly turning your ringer back on.
 - **Smart restore** — un-hushing brings media volume back to exactly what it was before (or a fixed level you choose), and never overrides a slider you have already raised yourself.
-- **Timed hush** — 15 min, 30 min, 1 h, 2 h, or **until a time you pick**; sound returns on its own at the exact minute — even if the phone was switched off when the time came — with an optional **Live Update countdown** in the status bar and a lock-screen-ready "Restore now" action.
-- **Quiet hours** — automatic schedule with start/end times and per-weekday control. Editing the end time or toggling Quiet hours mid-window updates the live hush immediately, and a phone that restarts inside the window catches up when it comes back up.
+- **Timed hush** — 15 min, 30 min, 1 h, 2 h, or **until a time you pick**; sound returns on its own at the exact minute — even if the phone was switched off when the time came — with a wavy countdown card (plus one-tap **+15 min** extension), an optional **Live Update countdown** in the status bar, and a lock-screen-ready "Restore now" action.
+- **Quiet hours** — automatic schedule with an interactive 24-hour bedtime dial (haptic 15-minute steps, tappable start/end time pills, and per-weekday control). Editing the end time or toggling Quiet hours mid-window updates the live hush immediately, and a phone that restarts inside the window catches up when it comes back up.
 - **Headphones option** — media un-mutes when Bluetooth headphones connect (call, media-only and LE Audio earbuds alike) while ignoring public Bluetooth loudspeakers and car stereos; the ringer stays hushed.
 - **Launcher shortcuts** — long-press the app icon: Toggle · Hush 30 min · Hush 1 hour. Long-pressing the Quick Settings tile opens the app.
-- **Automation friendly** — Tasker, MacroDroid and routines can trigger it (see below).
+- **Automation friendly** — Tasker, MacroDroid and routines can trigger it, with one-tap copyable intent actions in Settings → Automation (see below).
 - **True to reality** — the toggle reads the phone's *actual* audio streams, so it never drifts out of sync with the volume keys or system settings.
 - **Alarms always ring** — Shhh never touches `STREAM_ALARM`, so a hushed phone still wakes you at full alarm volume. (Android's own "Total silence" mode does silence alarms — that is your setting doing it, not Shhh.)
 - **Never touches Do Not Disturb** — Shhh moves volume sliders and nothing else. It never switches ringer modes, so it can neither start nor end a Do Not Disturb, Bedtime or driving mode. If one of yours is running, it wins: un-hushing restores the sliders and your mode keeps the phone as quiet as you told it to.
-- **Material 3 Expressive** — dynamic Material You colors from your wallpaper and palette, light/dark, themed icon, springy shape-morphing UI.
+- **Material 3 Expressive** — dynamic Material You colors from your wallpaper, light/dark surface hierarchy, themed icon, `MotionScheme.expressive()` spring physics, organic `Circle` ↔ `Cookie4Sided` hero morph toggle, connected `ButtonGroup` timers, wavy countdown progress, collapsible `MediumFlexibleTopAppBar`, and `SegmentedListItem` settings groups.
 - **Multilingual** — fully translated into **French**, **Arabic**, **Spanish**, **Portuguese**, **Simplified Chinese**, **Japanese**, **Korean**, **Hindi**, **Bengali**, **Russian**, **Urdu** and **German**, with full Right-to-Left (RTL) support (including clock-accurate RTL Quiet Hours dial geometry) for Arabic and Urdu.
 - **Built-in OTA updater** — checks this repo's [latest release](https://github.com/7sStudio/shhh-app/releases/latest) (optional hourly auto-check or manual "Check for updates" in Settings), verifies HTTPS downloads against trusted GitHub release hosts, and hands the APK directly to Android's package installer.
 
@@ -123,7 +123,7 @@ keyPassword=…
 ## Testing
 
 ```bash
-./gradlew testDebugUnitTest      # 539 JVM unit tests (Robolectric + Compose UI test)
+./gradlew testDebugUnitTest      # 545 JVM unit tests (Robolectric + Compose UI test)
 ./gradlew koverVerifyDebug       # coverage gate (>= 90% line, >= 80% branch)
 ./gradlew koverHtmlReportDebug   # coverage report -> app/build/reports/kover/htmlDebug
 ./gradlew connectedAndroidTest   # 81 integration tests on a device/emulator
