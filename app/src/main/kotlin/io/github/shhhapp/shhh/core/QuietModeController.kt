@@ -70,6 +70,14 @@ class QuietModeController(
     val canChangeSound: Boolean
         get() = hasDndAccess || !isDndActive || zenOwnsRingVolume
 
+    /** True when the ring stream is currently above zero. */
+    val isRingAudible: Boolean
+        get() = audioManager.getStreamVolume(AudioManager.STREAM_RING) > 0
+
+    /** True when the media stream is currently above zero. */
+    val isMediaAudible: Boolean
+        get() = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) > 0
+
     /**
      * True under the zen modes that take the ring stream over completely
      * ("Alarms only" and "Total silence"). Under those two filters shhh leaves

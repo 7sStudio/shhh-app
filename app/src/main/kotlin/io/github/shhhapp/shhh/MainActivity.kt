@@ -15,7 +15,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -36,10 +35,9 @@ import io.github.shhhapp.shhh.core.ShhhSettings
 import io.github.shhhapp.shhh.schedule.HushAlarms
 import io.github.shhhapp.shhh.ui.ExactAlarmDialog
 import io.github.shhhapp.shhh.ui.HomeScreen
-import io.github.shhhapp.shhh.ui.RevealEnter
-import io.github.shhhapp.shhh.ui.RevealExit
 import io.github.shhhapp.shhh.ui.SettingsScreen
 import io.github.shhhapp.shhh.ui.UpdateDialog
+import io.github.shhhapp.shhh.ui.expressiveScreenTransition
 import io.github.shhhapp.shhh.ui.theme.ShhhTheme
 import io.github.shhhapp.shhh.update.CheckResult
 import io.github.shhhapp.shhh.update.ReleaseInfo
@@ -118,6 +116,8 @@ fun ShhhApp(
 
     var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
     var quiet by remember { mutableStateOf(manager.isQuiet) }
+    var ringAudible by remember { mutableStateOf(manager.isRingAudible) }
+    var mediaAudible by remember { mutableStateOf(manager.isMediaAudible) }
     var hasDndAccess by remember { mutableStateOf(manager.hasDndAccess) }
     var canChangeSound by remember { mutableStateOf(manager.canChangeSound) }
     var timerEnd by remember { mutableLongStateOf(manager.activeTimerEnd) }
@@ -130,6 +130,8 @@ fun ShhhApp(
     // yet must not be taken for an un-hush (see observe()).
     fun refresh() {
         quiet = manager.isQuiet
+        ringAudible = manager.isRingAudible
+        mediaAudible = manager.isMediaAudible
         hasDndAccess = manager.hasDndAccess
         canChangeSound = manager.canChangeSound
         timerEnd = manager.activeTimerEnd
@@ -238,15 +240,17 @@ fun ShhhApp(
 
     BackHandler(enabled = screen != Screen.HOME) { screen = Screen.HOME }
 
+    val screenTransition = expressiveScreenTransition()
     AnimatedContent(
         targetState = screen,
-        // App rule (see ui/Transitions.kt): no edge slides — fade in place.
-        transitionSpec = { RevealEnter togetherWith RevealExit },
+        transitionSpec = { screenTransition },
         label = "screen"
     ) { current ->
         when (current) {
             Screen.HOME -> HomeScreen(
                 quiet = quiet,
+                ringAudible = ringAudible,
+                mediaAudible = mediaAudible,
                 hasDndAccess = hasDndAccess,
                 canChangeSound = canChangeSound,
                 canScheduleExact = canScheduleExact,
@@ -275,6 +279,16 @@ fun ShhhApp(
                             }
                         }
                     ) { manager.hushUntilTimeOfDay(minutesOfDay) }
+                },
+                onExtendTimer = {
+                    ensurePermissions(Manifest.permission.POST_NOTIFICATIONS)
+                    runAudioAction(
+                        onResult = { result ->
+                            if (result == QuietModeController.Result.NeedsExactAlarmAccess) {
+                                explainExactAlarms.value = true
+                            }
+                        }
+                    ) { manager.extendTimer(15L) }
                 },
                 onEndTimer = {
                     runAudioAction { manager.unhush() }

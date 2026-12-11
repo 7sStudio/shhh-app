@@ -23,6 +23,8 @@ class HushManager(private val context: Context) {
     private val controller = QuietModeController(context, settings)
 
     val isQuiet: Boolean get() = controller.isQuiet
+    val isRingAudible: Boolean get() = controller.isRingAudible
+    val isMediaAudible: Boolean get() = controller.isMediaAudible
     val hasDndAccess: Boolean get() = controller.hasDndAccess
     val isDndActive: Boolean get() = controller.isDndActive
     val canChangeSound: Boolean get() = controller.canChangeSound
@@ -30,6 +32,18 @@ class HushManager(private val context: Context) {
     /** End of the running hush timer (epoch millis), or 0 when none. */
     val activeTimerEnd: Long
         get() = settings.timerEndMillis.takeIf { it > System.currentTimeMillis() } ?: 0L
+
+    /**
+     * Extends an active timed hush by [additionalMinutes] (capped at 24 h from
+     * now), or starts a fresh timed hush if none is currently running.
+     */
+    fun extendTimer(additionalMinutes: Long): QuietModeController.Result {
+        val now = System.currentTimeMillis()
+        val base = activeTimerEnd.takeIf { it > now } ?: now
+        val maxEnd = now + MAX_TIMED_HUSH_MINUTES * 60_000L
+        val target = (base + additionalMinutes.coerceAtLeast(1L) * 60_000L).coerceAtMost(maxEnd)
+        return hushTimed(endMillis = target, fromQuietHours = settings.quietHoursTimerActive)
+    }
 
     fun toggle(): QuietModeController.Result =
         if (controller.isQuiet) unhush() else hush()

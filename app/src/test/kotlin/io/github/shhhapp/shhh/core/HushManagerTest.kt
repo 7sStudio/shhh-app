@@ -335,6 +335,34 @@ class HushManagerTest {
         assertEquals(0L, manager.activeTimerEnd)
     }
 
+    @Test
+    fun `extendTimer adds minutes onto an active timer`() {
+        assertEquals(QuietModeController.Result.Success(quiet = true), manager.hush(durationMinutes = 15))
+        val initialEnd = settings.timerEndMillis
+        assertTrue(initialEnd > System.currentTimeMillis())
+
+        assertEquals(QuietModeController.Result.Success(quiet = true), manager.extendTimer(15))
+        val extendedEnd = settings.timerEndMillis
+        assertEquals(initialEnd + 15 * 60_000L, extendedEnd)
+    }
+
+    @Test
+    fun `extendTimer starts a fresh timer when none is active`() {
+        val before = System.currentTimeMillis()
+        assertEquals(QuietModeController.Result.Success(quiet = true), manager.extendTimer(15))
+        assertTrue(manager.isQuiet)
+        assertTrue(settings.timerEndMillis >= before + 15 * 60_000L - 1_000L)
+    }
+
+    @Test
+    fun `isRingAudible and isMediaAudible reflect stream state independently`() {
+        ring = 0
+        media = 6
+        assertFalse(manager.isRingAudible)
+        assertTrue(manager.isMediaAudible)
+        assertFalse(manager.isQuiet)
+    }
+
     // ------------------------------------------------------------- toggling
 
     @Test

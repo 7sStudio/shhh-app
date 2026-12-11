@@ -60,6 +60,7 @@ class HomeScreenTest {
         val hushedFor = mutableListOf<Long>()
         val hushedUntil = mutableListOf<Int>()
         var endTimerCalls = 0
+        var extendTimerCalls = 0
         val quietHoursToggles = mutableListOf<Boolean>()
         var exactAlarmRequests = 0
         var openSettingsCalls = 0
@@ -84,6 +85,8 @@ class HomeScreenTest {
     @Composable
     private fun Screen(
         quiet: Boolean = false,
+        ringAudible: Boolean = !quiet,
+        mediaAudible: Boolean = !quiet,
         hasDndAccess: Boolean = true,
         canChangeSound: Boolean = true,
         canScheduleExact: Boolean = true,
@@ -92,6 +95,8 @@ class HomeScreenTest {
     ) {
         HomeScreen(
             quiet = quiet,
+            ringAudible = ringAudible,
+            mediaAudible = mediaAudible,
             hasDndAccess = hasDndAccess,
             canChangeSound = canChangeSound,
             canScheduleExact = canScheduleExact,
@@ -102,6 +107,7 @@ class HomeScreenTest {
             onHushFor = { rec.hushedFor += it },
             onHushUntil = { rec.hushedUntil += it },
             onEndTimer = { rec.endTimerCalls++ },
+            onExtendTimer = { rec.extendTimerCalls++ },
             onQuietHoursToggled = { rec.quietHoursToggles += it },
             onRequestExactAlarmAccess = { rec.exactAlarmRequests++ },
             onOpenSettings = { rec.openSettingsCalls++ }
@@ -768,5 +774,36 @@ class HomeScreenTest {
         val summary = daysSummary(context, settings, Locale.US)
         assertEquals("Mon, Tue, Wed, Thu, Fri, Sat", summary)
         assertNotEquals(str(R.string.quiet_days_every_day), summary)
+    }
+
+    // ------------------------------------------------ M3 Expressive status & extend
+
+    @Test
+    fun `shows vibrate with loud media warning and stream status badges`() {
+        composeTestRule.setContent {
+            Screen(quiet = false, ringAudible = false, mediaAudible = true)
+        }
+
+        composeTestRule.onNodeWithText(str(R.string.status_vibrate_media_loud)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(str(R.string.stream_ring)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(str(R.string.stream_media)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(str(R.string.stream_alarms_on)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `extend button in active countdown card fires onExtendTimer`() {
+        composeTestRule.setContent {
+            Screen(
+                quiet = true,
+                timerEndMillis = System.currentTimeMillis() + 20 * 60_000L
+            )
+        }
+
+        composeTestRule.onNodeWithText(str(R.string.timer_extend_15))
+            .performScrollTo()
+            .performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(1, rec.extendTimerCalls)
     }
 }
