@@ -5,6 +5,10 @@
 
     <string name="status_quiet_on">Vibrate on · media muted</string>
     <string name="status_quiet_off">Sound on · media restored</string>
+    <string name="status_vibrate_media_loud">Vibrate on · media still loud</string>
+    <string name="stream_ring">Ring</string>
+    <string name="stream_media">Media</string>
+    <string name="stream_alarms_on">Alarms on</string>
 
     <string name="tile_label">Shhh</string>
     <string name="tile_subtitle_on">On</string>
@@ -35,6 +39,7 @@
     <string name="timer_chip_until">Until a set time</string>
     <string name="timer_running_until">Sound returns at %1$s</string>
     <string name="timer_end_now">End now</string>
+    <string name="timer_extend_15">+15 min</string>
 
     <!-- Countdown notification -->
     <string name="countdown_title">Hushed</string>
@@ -125,6 +130,8 @@
     <string name="automation_action_unhush">…action.UNHUSH — restore sound</string>
     <string name="automation_action_toggle">…action.TOGGLE — flip current state</string>
     <string name="automation_action_media">…action.RESTORE_MEDIA — media volume only</string>
+    <string name="automation_copy">Copy action</string>
+    <string name="automation_copied">Copied</string>
 
     <!-- Launcher shortcuts -->
     <string name="shortcut_toggle_short">Toggle</string>

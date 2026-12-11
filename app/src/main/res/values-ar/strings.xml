@@ -126,4 +126,11 @@
     <string name="duration_hours">%1$d ساعة</string>
     <string name="duration_minutes">%1$d دقيقة</string>
     <string name="duration_full">%1$d ساعة و%2$d دقيقة</string>
+    <string name="status_vibrate_media_loud">الاهتزاز قيد التشغيل · الوسائط لا تزال مرتفعة</string>
+    <string name="stream_ring">الرنين</string>
+    <string name="stream_media">الوسائط</string>
+    <string name="stream_alarms_on">المنبهات تعمل</string>
+    <string name="timer_extend_15">+15 د</string>
+    <string name="automation_copy">نسخ الإجراء</string>
+    <string name="automation_copied">تم النسخ</string>
 </resources>

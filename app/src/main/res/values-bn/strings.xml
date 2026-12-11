@@ -126,4 +126,11 @@
     <string name="duration_hours">%1$d ঘণ্টা</string>
     <string name="duration_minutes">%1$d মিনিট</string>
     <string name="duration_full">%1$d ঘণ্টা %2$d মিনিট</string>
+    <string name="status_vibrate_media_loud">ভাইব্রেট চালু · মিডিয়া এখনও জোরে আছে</string>
+    <string name="stream_ring">রিং</string>
+    <string name="stream_media">মিডিয়া</string>
+    <string name="stream_alarms_on">অ্যালার্ম চালু</string>
+    <string name="timer_extend_15">+১৫ মিনিট</string>
+    <string name="automation_copy">অ্যাকশন কপি করুন</string>
+    <string name="automation_copied">কপি হয়েছে</string>
 </resources>

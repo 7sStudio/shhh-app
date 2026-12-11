@@ -126,4 +126,11 @@
     <string name="duration_hours">%1$d گھنٹے</string>
     <string name="duration_minutes">%1$d منٹ</string>
     <string name="duration_full">%1$d گھنٹے %2$d منٹ</string>
+    <string name="status_vibrate_media_loud">وائبریٹ آن · میڈیا ابھی تک بلند ہے</string>
+    <string name="stream_ring">رنگ</string>
+    <string name="stream_media">میڈیا</string>
+    <string name="stream_alarms_on">الارم آن</string>
+    <string name="timer_extend_15">+15 منٹ</string>
+    <string name="automation_copy">ایکشن کاپی کریں</string>
+    <string name="automation_copied">کاپی ہو گیا</string>
 </resources>

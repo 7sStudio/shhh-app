@@ -142,4 +142,11 @@
     <string name="duration_hours">%1$d시간</string>
     <string name="duration_minutes">%1$d분</string>
     <string name="duration_full">%1$d시간 %2$d분</string>
+    <string name="status_vibrate_media_loud">진동 켜짐 · 미디어 소리 켜짐</string>
+    <string name="stream_ring">벨소리</string>
+    <string name="stream_media">미디어</string>
+    <string name="stream_alarms_on">알람 유지</string>
+    <string name="timer_extend_15">+15분</string>
+    <string name="automation_copy">작업 복사</string>
+    <string name="automation_copied">복사됨</string>
 </resources>

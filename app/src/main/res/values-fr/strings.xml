@@ -126,4 +126,11 @@
     <string name="duration_hours">%1$d h</string>
     <string name="duration_minutes">%1$d min</string>
     <string name="duration_full">%1$d h %2$d min</string>
+    <string name="status_vibrate_media_loud">Vibreur activé · médias encore forts</string>
+    <string name="stream_ring">Sonnerie</string>
+    <string name="stream_media">Médias</string>
+    <string name="stream_alarms_on">Alarmes actives</string>
+    <string name="timer_extend_15">+15 min</string>
+    <string name="automation_copy">Copier l\'action</string>
+    <string name="automation_copied">Copié</string>
 </resources>

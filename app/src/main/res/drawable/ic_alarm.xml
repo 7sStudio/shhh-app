@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Material Symbols "alarm" (rounded) — Apache 2.0, Google. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+    <group android:translateY="960">
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M480,-120q-138,0 -234,-96t-96,-234q0,-138 96,-234t234,-96q138,0 234,96t96,234q0,138 -96,234t-234,96Zm0,-80q104,0 177,-73t73,-177q0,-104 -73,-177t-177,-73q-104,0 -177,73t-73,177q0,104 73,177t177,73Zm106,-114L440,-460v-180h80v147l122,122 -56,57ZM224,-862l56,57 -170,170 -56,-57 170,-170Zm512,0 170,170 -56,57 -170,-170 56,-57Z" />
+    </group>
+</vector>

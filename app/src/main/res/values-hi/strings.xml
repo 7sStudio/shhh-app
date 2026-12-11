@@ -126,4 +126,11 @@
     <string name="duration_hours">%1$d घंटे</string>
     <string name="duration_minutes">%1$d मिनट</string>
     <string name="duration_full">%1$d घंटे %2$d मिनट</string>
+    <string name="status_vibrate_media_loud">वाइब्रेट चालू · मीडिया अभी भी तेज़ है</string>
+    <string name="stream_ring">रिंग</string>
+    <string name="stream_media">मीडिया</string>
+    <string name="stream_alarms_on">अलार्म चालू</string>
+    <string name="timer_extend_15">+15 मि</string>
+    <string name="automation_copy">एक्शन कॉपी करें</string>
+    <string name="automation_copied">कॉपी किया गया</string>
 </resources>

@@ -143,4 +143,11 @@
     <string name="duration_hours">%1$d 時間</string>
     <string name="duration_minutes">%1$d 分</string>
     <string name="duration_full">%1$d 時間 %2$d 分</string>
+    <string name="status_vibrate_media_loud">バイブオン・メディア音量あり</string>
+    <string name="stream_ring">着信音</string>
+    <string name="stream_media">メディア</string>
+    <string name="stream_alarms_on">アラーム有効</string>
+    <string name="timer_extend_15">+15分</string>
+    <string name="automation_copy">アクションをコピー</string>
+    <string name="automation_copied">コピーしました</string>
 </resources>

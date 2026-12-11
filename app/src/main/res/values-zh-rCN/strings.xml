@@ -141,4 +141,11 @@
     <string name="duration_hours">%1$d 小时</string>
     <string name="duration_minutes">%1$d 分钟</string>
     <string name="duration_full">%1$d 小时 %2$d 分钟</string>
+    <string name="status_vibrate_media_loud">振动已开启 · 媒体仍有声音</string>
+    <string name="stream_ring">铃声</string>
+    <string name="stream_media">媒体</string>
+    <string name="stream_alarms_on">闹钟保持开启</string>
+    <string name="timer_extend_15">+15 分钟</string>
+    <string name="automation_copy">复制操作</string>
+    <string name="automation_copied">已复制</string>
 </resources>

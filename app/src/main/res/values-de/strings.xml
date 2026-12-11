@@ -126,4 +126,11 @@
     <string name="duration_hours">%1$d Std.</string>
     <string name="duration_minutes">%1$d Min.</string>
     <string name="duration_full">%1$d Std. %2$d Min.</string>
+    <string name="status_vibrate_media_loud">Vibration an · Medien noch laut</string>
+    <string name="stream_ring">Klingelton</string>
+    <string name="stream_media">Medien</string>
+    <string name="stream_alarms_on">Wecker an</string>
+    <string name="timer_extend_15">+15 Min.</string>
+    <string name="automation_copy">Aktion kopieren</string>
+    <string name="automation_copied">Kopiert</string>
 </resources>
