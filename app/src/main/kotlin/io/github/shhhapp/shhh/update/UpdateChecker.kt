@@ -3,6 +3,7 @@ package io.github.shhhapp.shhh.update
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.MalformedURLException
 import java.net.URL
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.Dispatchers
@@ -58,19 +59,23 @@ class UpdateChecker(private val endpoint: String = LATEST_RELEASE_URL) {
 
     /**
      * Streams the release APK into [destination]. [onProgress] receives percent
-     * complete, or null when the total size is unknown. Returns false on any
-     * failure (the partial file is deleted).
+     * complete (throttled to distinct values), or null when the total size is
+     * unknown. Returns false on any failure, and always deletes any partial
+     * file on error OR coroutine cancellation.
      */
     suspend fun download(
         release: ReleaseInfo,
         destination: File,
         onProgress: (Int?) -> Unit
     ): Boolean = withContext(Dispatchers.IO) {
+        if (!isAllowedDownloadUrl(release.apkUrl, endpoint)) return@withContext false
+        var succeeded = false
         try {
             val connection = open(release.apkUrl)
             try {
                 if (connection.responseCode != HttpURLConnection.HTTP_OK) return@withContext false
                 val total = release.apkSizeBytes
+                var lastReported: Int? = -1
                 connection.inputStream.use { input ->
                     destination.outputStream().use { output ->
                         val buffer = ByteArray(DOWNLOAD_BUFFER_BYTES)
@@ -81,25 +86,30 @@ class UpdateChecker(private val endpoint: String = LATEST_RELEASE_URL) {
                             if (read < 0) break
                             output.write(buffer, 0, read)
                             copied += read
-                            onProgress(
-                                if (total > 0L) {
-                                    (copied * 100 / total).toInt().coerceAtMost(100)
-                                } else {
-                                    null
-                                }
-                            )
+                            val next = if (total > 0L) {
+                                (copied * 100 / total).toInt().coerceAtMost(100)
+                            } else {
+                                null
+                            }
+                            if (next != lastReported) {
+                                lastReported = next
+                                onProgress(next)
+                            }
                         }
                         // A short read against a known size is a broken download.
                         if (total > 0L && copied < total) throw IOException("truncated")
                     }
                 }
+                succeeded = true
                 true
             } finally {
                 connection.disconnect()
             }
         } catch (_: IOException) {
-            destination.delete()
             false
+        } finally {
+            // Delete partial files on BOTH I/O errors AND coroutine cancellation.
+            if (!succeeded) destination.delete()
         }
     }
 
@@ -129,6 +139,38 @@ class UpdateChecker(private val endpoint: String = LATEST_RELEASE_URL) {
         private const val TIMEOUT_MILLIS = 10_000
         private const val DOWNLOAD_BUFFER_BYTES = 8 * 1024
         private const val CHECK_INTERVAL_MILLIS = 60 * 60 * 1000L
+
+        private val TRUSTED_DOWNLOAD_HOSTS = setOf(
+            "github.com",
+            "api.github.com",
+            "objects.githubusercontent.com",
+            "release-assets.githubusercontent.com"
+        )
+
+        /**
+         * Validates that [apkUrl] uses HTTPS on a trusted GitHub host, or
+         * matches the configured test [endpoint] origin (scheme + host).
+         */
+        internal fun isAllowedDownloadUrl(apkUrl: String, endpoint: String): Boolean {
+            val parsed = try {
+                URL(apkUrl)
+            } catch (_: MalformedURLException) {
+                return false
+            }
+            val host = parsed.host.lowercase()
+            if (parsed.protocol.equals("https", ignoreCase = true) &&
+                host in TRUSTED_DOWNLOAD_HOSTS
+            ) {
+                return true
+            }
+            val endpointUrl = try {
+                URL(endpoint)
+            } catch (_: MalformedURLException) {
+                return false
+            }
+            return parsed.protocol.equals(endpointUrl.protocol, ignoreCase = true) &&
+                host == endpointUrl.host.lowercase()
+        }
 
         /** The automatic check runs at most once per hour; 0 means never ran. */
         fun isCheckDue(lastCheckMillis: Long, nowMillis: Long): Boolean =
@@ -177,7 +219,7 @@ class UpdateChecker(private val endpoint: String = LATEST_RELEASE_URL) {
             apkUrl?.let {
                 ReleaseInfo(
                     versionName = tag.removePrefix("v").removePrefix("V"),
-                    notes = release.optString("body"),
+                    notes = if (release.isNull("body")) "" else release.optString("body"),
                     apkUrl = it,
                     apkSizeBytes = apkSize
                 )

@@ -255,4 +255,52 @@ class UpdateCheckerTest {
 
         assertFalse(checker().download(info, File(temp.root, "update.apk")) { })
     }
+
+    @Test
+    fun `parseLatestRelease treats JSON null body as empty notes`() {
+        val json = """{"tag_name": "v2.0.0", "body": null, "assets": [
+            {"name": "a.apk", "browser_download_url": "https://github.com/7sStudio/shhh-app/releases/download/v2.0.0/a.apk"}]}"""
+
+        val release = UpdateChecker.parseLatestRelease(json)
+
+        assertEquals("", release?.notes)
+    }
+
+    @Test
+    fun `download rejects untrusted download hosts and plain HTTP outside test endpoint`() = runTest {
+        val destination = File(temp.root, "update.apk")
+        val evil = ReleaseInfo(
+            versionName = "9.9.9",
+            notes = "",
+            apkUrl = "https://evil.example.com/shhh.apk",
+            apkSizeBytes = 10L
+        )
+        val plainHttp = evil.copy(apkUrl = "http://github.com/7sStudio/shhh-app/releases/download/v9.9.9/shhh.apk")
+
+        assertFalse(UpdateChecker().download(evil, destination) { })
+        assertFalse(UpdateChecker().download(plainHttp, destination) { })
+        assertFalse(destination.exists())
+    }
+
+    @Test
+    fun `isAllowedDownloadUrl allows GitHub HTTPS hosts`() {
+        assertTrue(
+            UpdateChecker.isAllowedDownloadUrl(
+                "https://github.com/7sStudio/shhh-app/releases/download/v1.8.0/Shhh.apk",
+                "https://api.github.com/repos/7sStudio/shhh-app/releases/latest"
+            )
+        )
+        assertTrue(
+            UpdateChecker.isAllowedDownloadUrl(
+                "https://objects.githubusercontent.com/some/asset.apk",
+                "https://api.github.com/repos/7sStudio/shhh-app/releases/latest"
+            )
+        )
+        assertFalse(
+            UpdateChecker.isAllowedDownloadUrl(
+                "not a url",
+                "https://api.github.com/repos/7sStudio/shhh-app/releases/latest"
+            )
+        )
+    }
 }

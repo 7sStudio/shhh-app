@@ -18,11 +18,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.shhhapp.shhh.R
 import io.github.shhhapp.shhh.update.ReleaseInfo
 import io.github.shhhapp.shhh.update.UpdateChecker
@@ -44,7 +46,7 @@ fun UpdateDialog(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var phase by remember { mutableStateOf(Phase.IDLE) }
+    var phase by rememberSaveable { mutableStateOf(Phase.IDLE) }
     var progress by remember { mutableStateOf<Int?>(null) }
 
     fun startDownload() {
@@ -59,6 +61,15 @@ fun UpdateDialog(
                 phase = Phase.FAILED
             }
         }
+    }
+
+    // Automatically continue to download when returning from Android's
+    // "Install unknown apps" screen after granting permission.
+    LifecycleResumeEffect(phase) {
+        if (phase == Phase.NEEDS_PERMISSION && UpdateInstaller.canInstall(context)) {
+            startDownload()
+        }
+        onPauseOrDispose { }
     }
 
     // Shared by IDLE, FAILED and NEEDS_PERMISSION: download once the
@@ -93,64 +104,60 @@ fun UpdateDialog(
                             .verticalScroll(rememberScrollState())
                     )
                 }
-                // if-chain, not an exhaustive when: a when-expression would
-                // compile in a dead NoWhenBranchMatched throw the coverage
-                // gate counts as a missed line.
-                if (phase == Phase.NEEDS_PERMISSION) {
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = stringResource(R.string.update_permission_body),
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                } else if (phase == Phase.DOWNLOADING) {
-                    Spacer(Modifier.height(12.dp))
-                    val percent = progress
-                    Text(
-                        text = if (percent != null) {
-                            stringResource(R.string.update_dialog_downloading, percent)
-                        } else {
-                            stringResource(R.string.update_dialog_downloading_unknown)
-                        },
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    // Material 3 Expressive: the wavy indicator carries its
-                    // own motion, so the download visibly lives even between
-                    // progress callbacks.
-                    if (percent != null) {
-                        LinearWavyProgressIndicator(
-                            progress = { percent / 100f },
-                            modifier = Modifier.fillMaxWidth()
+                when (phase) {
+                    Phase.IDLE, Phase.READY -> Unit
+                    Phase.NEEDS_PERMISSION -> {
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = stringResource(R.string.update_permission_body),
+                            style = MaterialTheme.typography.bodyMedium
                         )
-                    } else {
-                        LinearWavyProgressIndicator(Modifier.fillMaxWidth())
                     }
-                } else if (phase == Phase.FAILED) {
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = stringResource(R.string.update_dialog_failed),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error
-                    )
+                    Phase.DOWNLOADING -> {
+                        Spacer(Modifier.height(12.dp))
+                        val percent = progress
+                        Text(
+                            text = if (percent != null) {
+                                stringResource(R.string.update_dialog_downloading, percent)
+                            } else {
+                                stringResource(R.string.update_dialog_downloading_unknown)
+                            },
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        if (percent != null) {
+                            LinearWavyProgressIndicator(
+                                progress = { percent / 100f },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        } else {
+                            LinearWavyProgressIndicator(Modifier.fillMaxWidth())
+                        }
+                    }
+                    Phase.FAILED -> {
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = stringResource(R.string.update_dialog_failed),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
             }
         },
         confirmButton = {
-            // While DOWNLOADING there is no confirm action: dismissing cancels.
-            if (phase == Phase.IDLE) {
-                TextButton(onClick = ::downloadOrAskPermission) {
+            when (phase) {
+                Phase.IDLE -> TextButton(onClick = ::downloadOrAskPermission) {
                     Text(stringResource(R.string.update_dialog_download))
                 }
-            } else if (phase == Phase.NEEDS_PERMISSION) {
-                TextButton(onClick = ::downloadOrAskPermission) {
+                Phase.NEEDS_PERMISSION -> TextButton(onClick = ::downloadOrAskPermission) {
                     Text(stringResource(R.string.update_permission_grant))
                 }
-            } else if (phase == Phase.FAILED) {
-                TextButton(onClick = ::downloadOrAskPermission) {
+                Phase.DOWNLOADING -> Unit
+                Phase.FAILED -> TextButton(onClick = ::downloadOrAskPermission) {
                     Text(stringResource(R.string.update_dialog_retry))
                 }
-            } else if (phase == Phase.READY) {
-                TextButton(
+                Phase.READY -> TextButton(
                     onClick = {
                         UpdateInstaller.install(context, UpdateInstaller.updateApkFile(context))
                     }

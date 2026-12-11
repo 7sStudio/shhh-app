@@ -2,6 +2,8 @@ package io.github.shhhapp.shhh.audio
 
 import android.app.PendingIntent
 import android.bluetooth.BluetoothA2dp
+import android.bluetooth.BluetoothClass
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothHeadset
 import android.bluetooth.BluetoothLeAudio
 import android.bluetooth.BluetoothProfile
@@ -24,6 +26,19 @@ private val CONNECTION_ACTIONS = setOf(
 )
 
 /**
+ * Bluetooth audio device classes that broadcast sound into the room rather
+ * than privately into ears. Connecting to one while hushed must NOT un-mute
+ * media volume.
+ */
+private val PUBLIC_AUDIO_DEVICE_CLASSES = setOf(
+    BluetoothClass.Device.AUDIO_VIDEO_LOUDSPEAKER,
+    BluetoothClass.Device.AUDIO_VIDEO_CAR_AUDIO,
+    BluetoothClass.Device.AUDIO_VIDEO_PORTABLE_AUDIO,
+    BluetoothClass.Device.AUDIO_VIDEO_HIFI_AUDIO,
+    BluetoothClass.Device.AUDIO_VIDEO_VIDEO_DISPLAY_AND_LOUDSPEAKER
+)
+
+/**
  * Bluetooth headphones connecting. (Wired ACTION_HEADSET_PLUG cannot wake a
  * dead process — it is registerReceiver-only — so this feature covers
  * Bluetooth audio, which IS manifest-registerable. Receiving it requires the
@@ -31,9 +46,8 @@ private val CONNECTION_ACTIONS = setOf(
  * turned on.)
  *
  * Earbuds announce themselves on different profiles: hands-free (calls),
- * A2DP (media) and LE Audio. A device may connect on one, two or all three,
- * so all three are listened for; a second announcement for the same earbuds
- * finds media already back and changes nothing.
+ * A2DP (media) and LE Audio. Public speakers and car stereos are filtered out
+ * by Bluetooth device class so walking past a speaker never un-mutes media.
  *
  * When headphones connect while hushed and the option is on, media volume
  * comes back — headphones bother nobody — while the ringer stays hushed.
@@ -49,6 +63,7 @@ class HeadsetReceiver : BroadcastReceiver() {
         if (intent.action !in CONNECTION_ACTIONS) return
         val state = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, BluetoothProfile.STATE_DISCONNECTED)
         if (state != BluetoothProfile.STATE_CONNECTED) return
+        if (isPublicAudioDevice(intent)) return
         if (!HushManager(context).isHeadphoneRestoreWanted) return
 
         try {
@@ -63,6 +78,25 @@ class HeadsetReceiver : BroadcastReceiver() {
 
     companion object {
         const val NOTIFICATION_ID = 3
+
+        /**
+         * Returns true when the connected Bluetooth device explicitly identifies
+         * itself as a loudspeaker, car stereo, or room audio system. Returns
+         * false for headphones/headsets or when class metadata is absent (some
+         * LE Audio earbuds omit classic Class-of-Device).
+         */
+        internal fun isPublicAudioDevice(intent: Intent): Boolean {
+            val device = intent.getParcelableExtra(
+                BluetoothDevice.EXTRA_DEVICE,
+                BluetoothDevice::class.java
+            ) ?: return false
+            val deviceClass = try {
+                device.bluetoothClass?.deviceClass
+            } catch (_: SecurityException) {
+                return false
+            } ?: return false
+            return deviceClass in PUBLIC_AUDIO_DEVICE_CLASSES
+        }
 
         /**
          * Brings media back for freshly connected headphones, or offers to
@@ -111,12 +145,8 @@ class HeadsetReceiver : BroadcastReceiver() {
         }
 
         /**
-         * Takes the "tap to bring media volume back" offer down. It is only
-         * true while the phone is hushed with media still muted, and nothing
-         * dismisses it for the user: left in the shade past an un-hush it
-         * would keep offering a restore that already happened — and a tap on
-         * it would then rewrite a media volume the user has since set
-         * themselves. Safe to call when nothing is posted.
+         * Takes the "tap to bring media volume back" offer down. Safe to call
+         * when nothing is posted.
          */
         fun cancelRestoreOffer(context: Context) {
             NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)

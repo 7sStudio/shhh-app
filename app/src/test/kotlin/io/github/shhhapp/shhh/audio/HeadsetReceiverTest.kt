@@ -301,4 +301,34 @@ class HeadsetReceiverTest {
 
         assertTrue(postedNotifications.isEmpty())
     }
+
+    @Test
+    fun `a Bluetooth loudspeaker or car stereo does not un-mute media`() {
+        val speaker = io.mockk.mockk<android.bluetooth.BluetoothDevice>()
+        val btClass = io.mockk.mockk<android.bluetooth.BluetoothClass>()
+        io.mockk.every { speaker.bluetoothClass } returns btClass
+        io.mockk.every { btClass.deviceClass } returns android.bluetooth.BluetoothClass.Device.AUDIO_VIDEO_LOUDSPEAKER
+
+        val intent = connectedIntent(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
+            .putExtra(android.bluetooth.BluetoothDevice.EXTRA_DEVICE, speaker)
+
+        assertTrue(HeadsetReceiver.isPublicAudioDevice(intent))
+        deliver(intent)
+        assertEquals("speaker must not un-mute media", 0, audioManager.getStreamVolume(AudioManager.STREAM_MUSIC))
+    }
+
+    @Test
+    fun `Bluetooth headphones device class is allowed to un-mute media`() {
+        val headphones = io.mockk.mockk<android.bluetooth.BluetoothDevice>()
+        val btClass = io.mockk.mockk<android.bluetooth.BluetoothClass>()
+        io.mockk.every { headphones.bluetoothClass } returns btClass
+        io.mockk.every { btClass.deviceClass } returns android.bluetooth.BluetoothClass.Device.AUDIO_VIDEO_HEADPHONES
+
+        val intent = connectedIntent(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
+            .putExtra(android.bluetooth.BluetoothDevice.EXTRA_DEVICE, headphones)
+
+        assertTrue(!HeadsetReceiver.isPublicAudioDevice(intent))
+        deliver(intent)
+        assertEquals(6, audioManager.getStreamVolume(AudioManager.STREAM_MUSIC))
+    }
 }

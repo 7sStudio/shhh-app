@@ -70,6 +70,7 @@
             android:excludeFromRecents="true"
             android:exported="true"
             android:noHistory="true"
+            android:showWhenLocked="true"
             android:taskAffinity=""
             android:theme="@style/Theme.Shhh.Invisible">
             <intent-filter>
